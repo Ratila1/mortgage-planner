@@ -57,41 +57,52 @@ gradle test -Ptags=ui -Dselenide.headless=false
 вход → калькулятор → форма подачи → «Подтвердить телефон» → код из SMS → заявка ушла.
 Без флага тест скипается, поэтому обычный прогон не требует ни Appium-сервера, ни эмулятора.
 
-Что нужно на машине: Android-эмулятор с Chrome, `appium` на `:4723` и его драйвер `uiautomator2`
-(`appium driver install uiautomator2`).
+Стенд нужен тот же, что для T4, вместе с `credit-policy`: сценарий доходит до выдачи займа
+и проверяет уведомление «Заём выдан». Эмулятор видит хост-машину по `10.0.2.2`.
+
+Что должно быть на машине:
+
+| Что | Проверка | Установка |
+|---|---|---|
+| Node + Appium | `appium -v` | `npm i -g appium` |
+| Драйвер `uiautomator2` | `appium driver list --installed` | `appium driver install uiautomator2` |
+| Android SDK: `platform-tools`, `emulator`, `cmdline-tools` | `adb version`, `emulator -list-avds` | `sdkmanager "platform-tools" "emulator" "build-tools;35.0.0"` |
+| Системный образ с Chrome | `ls $ANDROID_HOME/system-images` | `sdkmanager "system-images;android-35;google_apis_playstore;x86_64"` |
+| AVD | `emulator -list-avds` | `avdmanager create avd -n pixel_api35 -k "system-images;android-35;google_apis_playstore;x86_64" -d pixel_6` |
+| `ANDROID_HOME` и PATH | `echo $ANDROID_HOME` | `%LOCALAPPDATA%\Android\Sdk` + `...\platform-tools`, `...\emulator` в PATH |
+
+Если `adb`/`emulator` не в PATH, вызывайте их полным путём: `$ANDROID_HOME/platform-tools/adb.exe`,
+`$ANDROID_HOME/emulator/emulator.exe` — тестам PATH не нужен, они работают через Appium.
 
 ```bash
-gradle test -Ptags=mobile -Dappium=true
-```
+# 1. стенд (как для T4) — см. раздел «Стенд»
 
-Значения по умолчанию: `-Dappium.url=http://localhost:4723`, `-Dappium.deviceName=emulator-5554`,
-`-Dmobile.baseUrl=http://10.0.2.2:8080` — адрес стенда глазами эмулятора (`10.0.2.2` — loopback
-хост-машины). Каждое переопределяется своим `-D`.
-
-### Подготовка окружения (проверено на Windows 11 + Android 15)
-
-```bash
-# 1. Appium и драйвер
-npm i -g appium
-appium driver install uiautomator2
-
-# 2. Android SDK (command-line tools) и образ с предустановленным Chrome
-sdkmanager "platform-tools" "emulator" "build-tools;35.0.0" \
-  "system-images;android-35;google_apis_playstore;x86_64"
-avdmanager create avd -n pixel_api35 -k "system-images;android-35;google_apis_playstore;x86_64" -d pixel_6
-emulator -avd pixel_api35          # 10.0.2.2 указывает на хост-машину
+# 2. эмулятор с Chrome; ждём полной загрузки
+"$ANDROID_HOME/emulator/emulator.exe" -avd pixel_api35 &
+"$ANDROID_HOME/platform-tools/adb.exe" wait-for-device
+"$ANDROID_HOME/platform-tools/adb.exe" shell getprop sys.boot_completed   # 1 = загрузился
 
 # 3. Appium: фича нужна, чтобы принять chromedriver, скачанный вручную
 appium --address 127.0.0.1 --port 4723 --allow-insecure="*:chromedriver_allow_any_executable"
+
+# 4. тест
+cd autotests && gradle test -Ptags=mobile -Dappium=true
 ```
 
-Chrome из `google_apis_playstore`-образа (у нас 124.x) не всегда получается автоматически
-подобрать (`chromedriverAutodownload` не находит драйвер под версию). Тогда chromedriver нужной
-версии берётся со страницы Chrome for Testing и путь передаётся в тест:
+Значения по умолчанию: `-Dappium.url=http://localhost:4723`, `-Dappium.deviceName=emulator-5554`,
+`-Dmobile.baseUrl=http://10.0.2.2:8080`. Каждое переопределяется своим `-D`; имя устройства
+смотрите в `adb devices` (первая колонка — то, что нужно передать в `-Dappium.deviceName`).
+
+Chrome из `google_apis_playstore`-образа не всегда подбирается автоматически
+(`chromedriverAutodownload` не находит драйвер под версию). Тогда chromedriver нужной версии
+берётся со страницы Chrome for Testing и путь передаётся в тест:
 
 ```bash
 gradle test -Ptags=mobile -Dappium=true -Dappium.chromedriver=C:/path/to/chromedriver.exe
 ```
+
+Если сессия не создаётся, смотрите лог Appium: он пишет версию Chrome в эмуляторе и ожидаемую
+версию chromedriver — по ним и скачивается нужный драйвер.
 
 ## Запуск
 

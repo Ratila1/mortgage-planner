@@ -7,11 +7,11 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.assertj.core.api.Assertions.assertThat
 import org.awaitility.Awaitility.await
-import retrofit2.Response
 import java.sql.Timestamp
 import java.time.Duration
 import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Подготовка данных для T4. Всё, что не относится к подтверждению телефона, делается в обход UI:
@@ -41,6 +41,9 @@ object UiSeed {
 
     private const val PASSWORD = "Autotest-12345"
     private const val READY_TIMEOUT_SECONDS = 60L
+
+    /** e-mail → access-токен: один логин на пользователя за прогон, а не на каждый вызов. */
+    private val tokens = ConcurrentHashMap<String, String>()
 
     /** 1×1 PNG: KYC-валидатор смотрит на сигнатуру файла, содержимое ему не важно. */
     private val PASSPORT_PNG: ByteArray = Base64.getDecoder().decode(
@@ -79,7 +82,7 @@ object UiSeed {
             )
         }
 
-        val applicantToken = step("Сидинг: логин заявителя") { login(backend, email) }
+        val applicantToken = step("Сидинг: логин заявителя") { token(backend, email) }
 
         step("Сидинг: профиль с телефоном $phone") {
             val response = backend.saveProfile(bearer(applicantToken), profile(phone)).execute()
@@ -123,31 +126,23 @@ object UiSeed {
         schema = SqlSupport.BACKEND_SCHEMA,
     ) { rs -> rs.getTimestamp(1) }.firstOrNull()
 
-    /** Заявку создал браузер: id берём из списка клиента (свежие — первыми). */
-    fun findApplicationId(applicant: Applicant): UUID {
-        val backend = ApiClientFactory.backend()
-        val token = login(backend, applicant.email)
-        var id: UUID? = null
-        await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofMillis(500)).untilAsserted {
-            val page = Responses.bodyOf(backend.myApplications(bearer(token), 0, 100).execute())
-            val items = page.getAsJsonArray("items")
-            assertThat(items).describedAs("GET /api/loans/applications").isNotEmpty()
-            id = UUID.fromString(items[0].asJsonObject.get("id").asString)
-        }
-        return id!!
-    }
-
     /**
-     * Одобрение заявки, подписанной при подаче: approve разрешён только после скоринга
-     * (иначе бэк ответит 409 SCORING_REQUIRED), а после договора заявка сама уходит в ACTIVE.
+     * Админская часть сценария: находит заявку, которую создал браузер, и доводит её до выдачи.
+     *
+     * <p>approve разрешён только после скоринга (иначе бэк ответит 409 SCORING_REQUIRED),
+     * а договор для подписанной при подаче заявки активируется сам — второй код не нужен.
+     * Уведомление LOAN_ISSUED создаёт отдельный consumer, поэтому его тоже ждём здесь: иначе
+     * страница уведомлений может открыться раньше события ACTIVE.
      */
-    fun approveAndAwaitActive(applicant: Applicant, applicationId: UUID): JsonObject {
+    fun approveAndAwaitIssued(applicant: Applicant) {
         val backend = ApiClientFactory.backend()
-        val adminToken = login(backend, applicant.adminEmail)
+        val token = token(backend, applicant.email)
+        val adminToken = token(backend, applicant.adminEmail)
 
+        val applicationId = step("Найти заявку, созданную браузером") { awaitFirstApplication(backend, token) }
         step("Ждём результат скоринга из credit-policy") { awaitScored(backend, adminToken, applicationId) }
 
-        step("Сидинг: одобрение админом") {
+        step("Одобрение админом") {
             val card = Responses.bodyOf(backend.adminApplication(bearer(adminToken), applicationId.toString()).execute())
             val approved = backend.approve(
                 bearer(adminToken),
@@ -160,34 +155,35 @@ object UiSeed {
             assertThat(Responses.bodyOf(approved).get("status").asString).isEqualTo("APPROVED")
         }
 
-        val token = login(backend, applicant.email)
-        var active: JsonObject? = null
         step("Ждём ACTIVE: договор готов, подпись при подаче уже есть") {
             await().atMost(Duration.ofSeconds(READY_TIMEOUT_SECONDS)).pollInterval(Duration.ofSeconds(1)).untilAsserted {
                 val card = Responses.bodyOf(backend.application(bearer(token), applicationId.toString()).execute())
                 assertThat(card.get("status").asString)
                     .describedAs("статус заявки $applicationId")
                     .isEqualTo("ACTIVE")
-                active = card
             }
         }
-        return active!!
+
+        step("Ждём уведомление LOAN_ISSUED") {
+            await().atMost(Duration.ofSeconds(READY_TIMEOUT_SECONDS)).pollInterval(Duration.ofSeconds(1)).untilAsserted {
+                val notifications = backend.notifications(bearer(token)).execute().body()
+                    ?: throw AssertionError("GET /api/notifications вернул пустое тело")
+                assertThat(notifications.map { it.asJsonObject.get("type").asString })
+                    .describedAs("уведомления пользователя")
+                    .contains("LOAN_ISSUED")
+            }
+        }
     }
 
-    /**
-     * Уведомление LOAN_ISSUED создаёт отдельный consumer: ждём его через API, иначе страница
-     * уведомлений может открыться раньше, чем событие ACTIVE дойдёт до NotificationConsumer.
-     */
-    fun awaitIssuedNotification(applicant: Applicant) {
-        val backend = ApiClientFactory.backend()
-        val token = login(backend, applicant.email)
-        await().atMost(Duration.ofSeconds(READY_TIMEOUT_SECONDS)).pollInterval(Duration.ofSeconds(1)).untilAsserted {
-            val notifications = backend.notifications(bearer(token)).execute().body()
-                ?: throw AssertionError("GET /api/notifications вернул пустое тело")
-            assertThat(notifications.map { it.asJsonObject.get("type").asString })
-                .describedAs("уведомления пользователя")
-                .contains("LOAN_ISSUED")
+    /** Заявку создал браузер: ждём, пока она появится в списке клиента (свежие — первыми). */
+    private fun awaitFirstApplication(backend: BackendApi, token: String): UUID {
+        var id: UUID? = null
+        await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofMillis(500)).untilAsserted {
+            val items = Responses.bodyOf(backend.myApplications(bearer(token), 0, 100).execute()).getAsJsonArray("items")
+            assertThat(items).describedAs("GET /api/loans/applications").isNotEmpty()
+            id = UUID.fromString(items[0].asJsonObject.get("id").asString)
         }
+        return checkNotNull(id) { "GET /api/loans/applications вернул пустой список" }
     }
 
     private fun awaitScored(backend: BackendApi, adminToken: String, applicationId: UUID) {
@@ -208,10 +204,11 @@ object UiSeed {
         listOf(phone),
     ) { rs -> rs.getString(1) }.firstOrNull()
 
-    private fun login(backend: BackendApi, email: String): String {
+    /** Токен на e-mail: сценарий ходит в API несколько раз, и логин на каждый запрос не нужен. */
+    private fun token(backend: BackendApi, email: String): String = tokens.computeIfAbsent(email) {
         val response = backend.login(json("email" to email, "password" to PASSWORD)).execute()
         assertThat(response.code()).describedAs("POST /api/auth/login ($email)").isEqualTo(200)
-        return Responses.bodyOf(response).get("accessToken").asString
+        Responses.bodyOf(response).get("accessToken").asString
     }
 
     /** Отчество не отправляем: backend принимает его отсутствие, а null-ы Gson выкидывает сам. */

@@ -38,7 +38,7 @@ class PhoneVerifyUiTest : ApiTestBase() {
     @Test
     @Severity(SeverityLevel.BLOCKER)
     @Description("Код из SMS отправляет заявку: после одобрения заём выдан, в БД заполнен phone_verified_at")
-    fun `sms code confirms phone and unlocks contract signing`() = PhoneVerificationScenario.run()
+    fun `sms code at submit issues the loan`() = PhoneVerificationScenario.run()
 
     companion object {
         @JvmStatic

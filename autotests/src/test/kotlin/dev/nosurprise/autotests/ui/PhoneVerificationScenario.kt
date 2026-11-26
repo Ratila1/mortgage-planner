@@ -67,12 +67,8 @@ object PhoneVerificationScenario {
         step("Проверить, что заявка ушла и открылись «Мои заявки»") { page.shouldBeSubmitted() }
         screenshot("Телефон подтверждён, заявка отправлена")
 
-        // Заявку создал браузер: id берём из API, чтобы одобрить её от админа.
-        val applicationId = step("Найти созданную заявку в API") { UiSeed.findApplicationId(applicant) }
-        step("Дождаться скоринга и одобрить заявку админом") {
-            UiSeed.approveAndAwaitActive(applicant, applicationId)
-        }
-        step("Дождаться уведомления LOAN_ISSUED") { UiSeed.awaitIssuedNotification(applicant) }
+        // Заявку создал браузер: дальше только скоринг, одобрение админом и выдача займа.
+        step("Скоринг, одобрение админом и выдача займа") { UiSeed.approveAndAwaitIssued(applicant) }
 
         step("Проверить «Мои заявки»: заём выдан, договор можно скачать") {
             ApplicationsPage().open().shouldShowIssuedLoan()
