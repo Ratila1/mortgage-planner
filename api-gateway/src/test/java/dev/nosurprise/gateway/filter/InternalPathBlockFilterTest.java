@@ -29,7 +29,9 @@ class InternalPathBlockFilterTest {
             "/internal/",
             "/internal/v1/users/1",
             "/api/internal",
-            "/api/internal/v1/users/1"
+            "/api/internal/v1/users/1",
+            // Percent-encoded variant must be blocked by the decoded-path check too.
+            "/api/%69nternal/v1/users/1"
     })
     void internalPathsAreNotReachableThroughTheEdge(String path) {
         MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get(path).build());

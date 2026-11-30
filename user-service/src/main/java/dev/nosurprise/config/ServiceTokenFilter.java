@@ -22,6 +22,9 @@ import java.util.List;
 public class ServiceTokenFilter extends OncePerRequestFilter {
 
     public static final String HEADER = "X-Service-Token";
+    public static final String CALLER_HEADER = "X-Caller-Service";
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ServiceTokenFilter.class);
 
     private final byte[] expectedToken;
     private final AuthenticationEntryPoint entryPoint;
@@ -44,6 +47,9 @@ public class ServiceTokenFilter extends OncePerRequestFilter {
         SecurityContextHolder.getContext().setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated("service", null,
                         List.of(new SimpleGrantedAuthority("ROLE_SERVICE"))));
+        // X-Caller-Service is for audit: it identifies the consumer of the internal contour.
+        log.debug("internal call authenticated: caller={} path={}",
+                request.getHeader(CALLER_HEADER), request.getRequestURI());
         chain.doFilter(request, response);
     }
 

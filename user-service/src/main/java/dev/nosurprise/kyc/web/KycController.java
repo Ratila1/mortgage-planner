@@ -40,7 +40,7 @@ public class KycController {
     @PostMapping(value = "/passport", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     ResponseEntity<KycMetadataResponse> upload(@AuthenticationPrincipal Jwt jwt,
                                                @RequestParam("file") MultipartFile file) throws IOException {
-        UUID userId = UUID.fromString(jwt.getSubject());
+        UUID userId = dev.nosurprise.common.security.CurrentUser.id(jwt);
         userService.assertNotBlocked(userId);
         if (file == null || file.isEmpty()) {
             throw new UnsupportedFileTypeException();
@@ -52,7 +52,7 @@ public class KycController {
     /** 204, если фото ещё не загружено. */
     @GetMapping("/passport")
     ResponseEntity<KycMetadataResponse> metadata(@AuthenticationPrincipal Jwt jwt) {
-        return kycService.latestPassport(UUID.fromString(jwt.getSubject()))
+        return kycService.latestPassport(dev.nosurprise.common.security.CurrentUser.id(jwt))
                 .map(metadata -> ResponseEntity.ok(KycMetadataResponse.from(metadata)))
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }

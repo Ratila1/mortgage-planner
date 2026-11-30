@@ -67,6 +67,6 @@ public class ProfileController {
     }
 
     private static UUID userId(Jwt jwt) {
-        return UUID.fromString(jwt.getSubject());
+        return dev.nosurprise.common.security.CurrentUser.id(jwt);
     }
 }

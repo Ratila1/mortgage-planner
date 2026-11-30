@@ -28,12 +28,7 @@ public class UserController {
 
     @GetMapping("/api/me")
     MeResponse me(@AuthenticationPrincipal Jwt jwt) {
-        UUID userId;
-        try {
-            userId = UUID.fromString(jwt.getSubject());
-        } catch (IllegalArgumentException ex) {
-            throw new UserNotFoundException();
-        }
+        UUID userId = dev.nosurprise.common.security.CurrentUser.id(jwt);
         return userService.findById(userId)
                 .map(MeResponse::from)
                 .orElseThrow(UserNotFoundException::new);

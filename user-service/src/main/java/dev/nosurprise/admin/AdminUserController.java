@@ -58,7 +58,7 @@ public class AdminUserController {
 
     @PostMapping("/{id}/block")
     ResponseEntity<Void> block(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        userService.block(id, UUID.fromString(jwt.getSubject()));
+        userService.block(id, dev.nosurprise.common.security.CurrentUser.id(jwt));
         return ResponseEntity.noContent().build();
     }
 

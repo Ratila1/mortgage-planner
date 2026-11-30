@@ -116,8 +116,11 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
             if (client == null || client.getAccessToken() == null) {
                 return null;
             }
-            HttpClient http = HttpClient.newHttpClient();
+            HttpClient http = HttpClient.newBuilder()
+                    .connectTimeout(java.time.Duration.ofSeconds(3))
+                    .build();
             HttpRequest req = HttpRequest.newBuilder(URI.create("https://api.github.com/user/emails"))
+                    .timeout(java.time.Duration.ofSeconds(5))
                     .header("Authorization", "Bearer " + client.getAccessToken().getTokenValue())
                     .header("Accept", "application/vnd.github+json")
                     .GET()

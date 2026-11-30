@@ -39,10 +39,14 @@ public class UserClientConfig {
         CircuitBreakerConfig config = CircuitBreakerConfig.custom()
                 .failureRateThreshold(settings.failureRateThreshold())
                 .slidingWindowSize(settings.slidingWindowSize())
+                // Without an explicit minimum the COUNT_BASED breaker waits for 100 calls and never opens.
+                .minimumNumberOfCalls(Math.max(5, settings.slidingWindowSize() / 2))
                 .waitDurationInOpenState(settings.waitDurationInOpenState())
                 .permittedNumberOfCallsInHalfOpenState(settings.permittedNumberOfCallsInHalfOpenState())
-                // 4xx is an answer of the service (wrong credentials, unknown user), not its failure.
-                .ignoreExceptions(HttpClientErrorException.class)
+                // A 4xx is an answer of the service (wrong credentials, unknown user), not its failure.
+                .ignoreException(throwable -> throwable
+                        instanceof org.springframework.web.reactive.function.client.WebClientResponseException response
+                        && response.getStatusCode().is4xxClientError())
                 .build();
         return CircuitBreakerRegistry.of(config).circuitBreaker("user-client");
     }
