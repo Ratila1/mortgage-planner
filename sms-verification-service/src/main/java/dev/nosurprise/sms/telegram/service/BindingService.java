@@ -18,23 +18,23 @@ public class BindingService {
 
     private final TelegramBindingRepository repository;
     private final Clock clock;
-    private final MainBackendClient backend;
+    private final UserServiceClient userService;
     private final TelegramBotService bot;
     private final TelegramEventPublisher events;
     private final PhoneNormalizer phoneNormalizer;
 
-    public BindingService(TelegramBindingRepository repository, Clock clock, MainBackendClient backend,
+    public BindingService(TelegramBindingRepository repository, Clock clock, UserServiceClient userService,
                           TelegramBotService bot, TelegramEventPublisher events, PhoneNormalizer phoneNormalizer) {
         this.repository = repository;
         this.clock = clock;
-        this.backend = backend;
+        this.userService = userService;
         this.bot = bot;
         this.events = events;
         this.phoneNormalizer = phoneNormalizer;
     }
 
     /**
-     * Resolves the user id by phone through the main backend, stores the binding
+     * Resolves the user id by phone through the User service, stores the binding
      * and notifies the user. Returns false when no account matches the phone or
      * when the phone is ambiguous (several accounts share it).
      */
@@ -42,7 +42,7 @@ public class BindingService {
         String phone = normalizeTelegramPhone(rawPhone);
         Optional<UUID> userId;
         try {
-            userId = backend.findUserIdByPhone(phone);
+            userId = userService.findUserIdByPhone(phone);
         } catch (AmbiguousPhoneException ex) {
             bot.sendMessage(telegramId, "Несколько аккаунтов привязаны к этому номеру. Обратитесь в поддержку.");
             return false;
