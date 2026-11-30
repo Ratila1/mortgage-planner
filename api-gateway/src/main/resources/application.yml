@@ -8,6 +8,9 @@ spring:
     gateway:
       server:
         webflux:
+          # nginx is the only client of the gateway (the port is not published): trust its
+          # X-Forwarded-* headers so X-Forwarded-Proto reaches auth and the refresh cookie gets Secure.
+          trusted-proxies: '${TRUSTED_PROXIES:172\.\d+\.\d+\.\d+}'
           routes:
             # Order matters: the first matching route wins.
             - id: auth

@@ -226,6 +226,8 @@ Auth rate limit — **fail-closed**: при недоступном Redis `503 RA
   Потеря volume инвалидирует все сессии.
 - **Refresh:** случайный opaque-токен (не JWT), в Redis только его SHA-256. Cookie `refresh_token`:
   httpOnly, `SameSite=Lax`, `Path=/api/auth`, `Secure` при https; ротация через GETDEL при каждом `/refresh`.
+  `Secure` появляется за прокси: nginx пробрасывает `X-Forwarded-Proto`, gateway доверяет X-Forwarded-* только
+  от nginx (`spring.cloud.gateway.server.webflux.trusted-proxies`, env `TRUSTED_PROXIES`, по умолчанию docker-подсеть).
   `/refresh` не ходит в User: роли/emailVerified/provider — снимок в метаданных; блокировка приходит событием
   `user.blocked` (удаление refresh + флаг `auth:blocked`), смена ролей удаляет refresh (повторный вход).
 - **Пароли:** bcrypt (`DelegatingPasswordEncoder`) только в user-service; Auth передаёт пароль только по
