@@ -8,8 +8,8 @@ import dev.nosurprise.offer.OfferService;
 import dev.nosurprise.scenario.Scenario;
 import dev.nosurprise.scenario.ScenarioService;
 import dev.nosurprise.scenario.event.ScenarioRecalculated;
-import dev.nosurprise.user.UserEntity;
-import dev.nosurprise.user.UserService;
+import dev.nosurprise.userclient.UserClient;
+import dev.nosurprise.userclient.dto.EmailDto;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -39,17 +39,17 @@ public class ScenarioRecalculatedConsumer {
 
     private final ScenarioService scenarioService;
     private final OfferService offerService;
-    private final UserService userService;
+    private final UserClient users;
     private final NotificationService notificationService;
     private final ApplicationEventPublisher eventPublisher;
     private final IdempotencyGuard guard;
 
     public ScenarioRecalculatedConsumer(ScenarioService scenarioService, OfferService offerService,
-                                        UserService userService, NotificationService notificationService,
+                                        UserClient users, NotificationService notificationService,
                                         ApplicationEventPublisher eventPublisher, IdempotencyGuard guard) {
         this.scenarioService = scenarioService;
         this.offerService = offerService;
-        this.userService = userService;
+        this.users = users;
         this.notificationService = notificationService;
         this.eventPublisher = eventPublisher;
         this.guard = guard;
@@ -78,8 +78,8 @@ public class ScenarioRecalculatedConsumer {
             }
             Scenario scenario = scenarioOpt.get();
 
-            UserEntity user = userService.findById(event.userId()).orElse(null);
-            if (user == null || !user.isEmailVerified() || user.getEmail() == null || user.getEmail().isBlank()) {
+            EmailDto user = users.email(event.userId()).orElse(null);
+            if (user == null || !user.emailVerified() || user.email() == null || user.email().isBlank()) {
                 log.info("user {} is not eligible for recalculated notification {}, skipping", event.userId(), event.eventId());
                 guard.complete(key);
                 return;
@@ -111,7 +111,7 @@ public class ScenarioRecalculatedConsumer {
 
             UUID mailEventId = UUID.nameUUIDFromBytes((event.eventId() + ":" + event.userId()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
             eventPublisher.publishEvent(new ScenarioRecalculatedMailRequested(
-                    mailEventId, Clock.systemUTC().instant(), user.getEmail(), subject, body));
+                    mailEventId, Clock.systemUTC().instant(), user.email(), subject, body));
 
             // complete строго после коммита: откат транзакции не должен оставлять
             // событие «обработанным».

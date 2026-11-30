@@ -7,7 +7,7 @@ import dev.nosurprise.loan.application.LoanApplicationService;
 import dev.nosurprise.loan.application.LoanNotificationView;
 import dev.nosurprise.loan.application.LoanStatus;
 import dev.nosurprise.notification.NotificationService;
-import dev.nosurprise.user.UserService;
+import dev.nosurprise.userclient.UserClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,7 +39,7 @@ class LoanNotificationConsumerTest {
     private ProcessedEvents processed;
     private LoanApplicationService loans;
     private NotificationService notifications;
-    private UserService users;
+    private UserClient users;
     private LoanNotificationConsumer consumer;
 
     @BeforeEach
@@ -47,9 +47,9 @@ class LoanNotificationConsumerTest {
         processed = mock(ProcessedEvents.class);
         loans = mock(LoanApplicationService.class);
         notifications = mock(NotificationService.class);
-        users = mock(UserService.class);
+        users = mock(UserClient.class);
         when(processed.markProcessed(any(), any())).thenReturn(true);
-        when(users.findById(USER_ID)).thenReturn(Optional.empty()); // письма в тесте не нужны
+        when(users.email(USER_ID)).thenReturn(Optional.empty()); // письма в тесте не нужны
         consumer = new LoanNotificationConsumer(processed, loans, notifications, users,
                 mock(OutboxPublisher.class), Clock.fixed(NOW, ZoneOffset.UTC), "https://example.com");
     }
