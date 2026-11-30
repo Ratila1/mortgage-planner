@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
-
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 /**
  * RFC 7807 (ProblemDetail) с полем {@code code} (§9 INSTRUCTION.md).
  * IllegalArgumentException намеренно не мапится: непойманные исключения уходят в 500 INTERNAL_ERROR,
@@ -320,6 +320,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({ClientAbortException.class, AsyncRequestNotUsableException.class})
     void onClientAbort(Exception ex) {
         log.debug("client aborted the response", ex);
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    ProblemDetail onNotFound(NoResourceFoundException ex) {
+        return problem(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "not found");
     }
 
     @ExceptionHandler(Exception.class)

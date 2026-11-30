@@ -66,7 +66,7 @@ async function send(
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   // Публичные /api/auth/*-запросы не отправляем с Bearer: протухший токен дал бы 401
   // от ресурсного сервера ещё до permitAll (например, /api/auth/oauth/providers).
-  if (accessToken && auth && !path.startsWith('/api/auth/')) headers.Authorization = `Bearer ${accessToken}`;
+  if (accessToken && auth && path.startsWith('/') && !path.startsWith('/api/auth/')) headers.Authorization = `Bearer ${accessToken}`;
 
   const res = await fetch(path, {
     method,
@@ -390,8 +390,8 @@ function mapPassport(raw: Raw | undefined): PassportStatus | null {
  * берём свежую карточку прямо перед действием.
  */
 async function adminDecision(id: Id, action: 'approve' | 'reject' | 'repaid', extra: Raw = {}) {
-  const card = await request<Raw>('GET', `/api/admin/loan-applications/${id}`);
-  await request<Raw>('POST', `/api/admin/loan-applications/${id}/${action}`, { ...extra, version: card.version });
+  const card = await request<Raw>('GET', `/api/admin/loan-applications/${encodeURIComponent(id)}`);
+  await request<Raw>('POST', `/api/admin/loan-applications/${encodeURIComponent(id)}/${encodeURIComponent(action)}`, { ...extra, version: card.version });
 }
 
 export const httpApi: Api = {
@@ -415,7 +415,7 @@ export const httpApi: Api = {
     }
   },
   me: () => request<Me>('GET', '/api/me'),
-  oauthUrl: (provider) => `/oauth2/authorization/${provider}`,
+  oauthUrl: (provider) => `/oauth2/authorization/${encodeURIComponent(provider)}`,
   // Ошибка запроса не должна ломать страницу входа — просто не показываем кнопки.
   oauthProviders: () =>
     request<string[]>('GET', '/api/auth/oauth/providers')
@@ -425,20 +425,20 @@ export const httpApi: Api = {
   listScenarios: async () => (await request<Raw[]>('GET', '/api/scenarios')).map(normalizeScenario),
   createScenario: async (name, params, offerId) =>
     normalizeScenario(await request<Raw>('POST', '/api/scenarios', { name, params: calcBody(params), offerId: offerId ?? null })),
-  deleteScenario: (id) => request<void>('DELETE', `/api/scenarios/${id}`),
+  deleteScenario: (id) => request<void>('DELETE', `/api/scenarios/${encodeURIComponent(id)}`),
   compareScenarios: async (ids) =>
     (await request<Raw[]>('GET', `/api/scenarios/compare?ids=${ids.map(encodeURIComponent).join(',')}`)).map(normalizeScenario),
-  requestPdfExport: (id) => request<void>('POST', `/api/scenarios/${id}/export/pdf`),
-  downloadPdf: async (id) => (await send('GET', `/api/scenarios/${id}/pdf`)).blob(),
+  requestPdfExport: (id) => request<void>('POST', `/api/scenarios/${encodeURIComponent(id)}/export/pdf`),
+  downloadPdf: async (id) => (await send('GET', `/api/scenarios/${encodeURIComponent(id)}/pdf`)).blob(),
 
   listNotifications: () => request<AppNotification[]>('GET', '/api/notifications'),
-  markNotificationRead: (id) => request<void>('POST', `/api/notifications/${id}/read`),
+  markNotificationRead: (id) => request<void>('POST', `/api/notifications/${encodeURIComponent(id)}/read`),
 
   listOffers: () => request<BankOffer[]>('GET', '/api/offers'),
   adminListOffers: () => request<BankOffer[]>('GET', '/api/admin/offers'),
   adminCreateOffer: (input) => request<BankOffer>('POST', '/api/admin/offers', offerBody(input)),
-  adminUpdateOffer: (id, input) => request<BankOffer>('PUT', `/api/admin/offers/${id}`, offerBody(input)),
-  adminDeleteOffer: (id) => request<void>('DELETE', `/api/admin/offers/${id}`),
+  adminUpdateOffer: (id, input) => request<BankOffer>('PUT', `/api/admin/offers/${encodeURIComponent(id)}`, offerBody(input)),
+  adminDeleteOffer: (id) => request<void>('DELETE', `/api/admin/offers/${encodeURIComponent(id)}`),
 
   // ---------- микрозаймы ----------
   listMicroloanTypes: async () => (await request<Raw[]>('GET', '/api/loan-types')).map(mapLoanType),
@@ -446,9 +446,9 @@ export const httpApi: Api = {
   adminCreateMicroloanType: async (input) =>
     mapLoanType(await request<Raw>('POST', '/api/admin/loan-types', loanTypeBody(input))),
   adminUpdateMicroloanType: async (id, input, version) =>
-    mapLoanType(await request<Raw>('PUT', `/api/admin/loan-types/${id}`, loanTypeBody(input, version))),
+    mapLoanType(await request<Raw>('PUT', `/api/admin/loan-types/${encodeURIComponent(id)}`, loanTypeBody(input, version))),
   adminDeactivateMicroloanType: async (id) =>
-    mapLoanType(await request<Raw>('POST', `/api/admin/loan-types/${id}/deactivate`)),
+    mapLoanType(await request<Raw>('POST', `/api/admin/loan-types/${encodeURIComponent(id)}/deactivate`)),
   async calculateMicroloan(typeId: Id, amount: Money, termDays: number) {
     const raw = await request<Raw>('POST', '/api/loans/quote', { loanTypeId: typeId, amount, termDays });
     return {
@@ -498,16 +498,21 @@ export const httpApi: Api = {
     const page = await request<Raw>('GET', '/api/loans/applications?page=0&size=100');
     return ((page.items as Raw[] | undefined) ?? []).map(mapApplication);
   },
-  cancelMicroloanApplication: (id) => request<void>('POST', `/api/loans/applications/${id}/cancel`),
+  cancelMicroloanApplication: (id) => request<void>('POST', `/api/loans/applications/${encodeURIComponent(id)}/cancel`),
   // Карточка своей заявки: условия, статус и документы (договор появляется после одобрения).
   getMicroloanApplication: async (id) =>
-    mapApplication(await request<Raw>('GET', `/api/loans/applications/${id}`)),
+    mapApplication(await request<Raw>('GET', `/api/loans/applications/${encodeURIComponent(id)}`)),
   // Договор отдаётся с Bearer — качаем fetch'ем, а не ссылкой.
-  downloadContract: async (downloadUrl) => (await send('GET', downloadUrl)).blob(),
+  downloadContract: async (downloadUrl) => {
+    if (typeof downloadUrl !== 'string' || !downloadUrl.startsWith('/api/')) {
+      throw new Error('invalid download url');
+    }
+    return (await send('GET', downloadUrl)).blob();
+  },
   // Подпись договора (§3.10): 202 — код отправлен SMS; cooldown 60 c на все SMS пользователя.
-  requestSignatureCode: (id) => request<void>('POST', `/api/loans/applications/${id}/signature`),
+  requestSignatureCode: (id) => request<void>('POST', `/api/loans/applications/${encodeURIComponent(id)}/signature`),
   confirmSignature: async (id, code) =>
-    mapApplication(await request<Raw>('POST', `/api/loans/applications/${id}/signature/confirm`, { code })),
+    mapApplication(await request<Raw>('POST', `/api/loans/applications/${encodeURIComponent(id)}/signature/confirm`, { code })),
   // Подтверждение телефона (условие подписи): 202 — код отправлен; 204 — подтверждено.
   requestPhoneVerification: () => request<void>('POST', '/api/me/phone/verification'),
   confirmPhoneVerification: (code) =>
@@ -528,19 +533,19 @@ export const httpApi: Api = {
     };
   },
   adminGetMicroloanApplication: async (id) =>
-    mapAdminApplicationCard(await request<Raw>('GET', `/api/admin/loan-applications/${id}`)),
+    mapAdminApplicationCard(await request<Raw>('GET', `/api/admin/loan-applications/${encodeURIComponent(id)}`)),
   // Фото паспорта: no-store на бэке, поэтому тоже не кэшируем и не сохраняем на диск.
-  adminViewPassport: async (id) => (await send('GET', `/api/admin/loan-applications/${id}/passport`)).blob(),
+  adminViewPassport: async (id) => (await send('GET', `/api/admin/loan-applications/${encodeURIComponent(id)}/passport`)).blob(),
   adminApproveMicroloanApplication: (id) => adminDecision(id, 'approve'),
   adminRejectMicroloanApplication: (id, reason) => adminDecision(id, 'reject', { reason }),
   adminMarkMicroloanRepaid: (id) => adminDecision(id, 'repaid'),
   async adminRequestScoring(id) {
-    await request<Raw>('POST', `/api/admin/loan-applications/${id}/scoring`);
+    await request<Raw>('POST', `/api/admin/loan-applications/${encodeURIComponent(id)}/scoring`);
   },
   // credit-policy за тем же nginx и принимает тот же access-токен (CREDIT_POLICY.md §7).
   async adminGetScoringDetail(applicationId) {
     try {
-      return await request<ScoringDetail>('GET', `/credit-policy/api/admin/scorings/${applicationId}`);
+      return await request<ScoringDetail>('GET', `/credit-policy/api/admin/scorings/${encodeURIComponent(applicationId)}`);
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) return null;
       throw err;
@@ -574,6 +579,6 @@ export const httpApi: Api = {
     };
   },
 
-  adminBlockUser: (id) => request<void>('POST', `/api/admin/users/${id}/block`),
-  adminUnblockUser: (id) => request<void>('POST', `/api/admin/users/${id}/unblock`),
+  adminBlockUser: (id) => request<void>('POST', `/api/admin/users/${encodeURIComponent(id)}/block`),
+  adminUnblockUser: (id) => request<void>('POST', `/api/admin/users/${encodeURIComponent(id)}/unblock`),
 };

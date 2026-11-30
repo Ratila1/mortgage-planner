@@ -48,5 +48,6 @@ public enum ErrorCode {
     DOCUMENT_NOT_FOUND,
     SMS_DELIVERY_FAILED,
     METHOD_NOT_ALLOWED,
+    NOT_FOUND,
     INTERNAL_ERROR
 }
