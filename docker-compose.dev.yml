@@ -1,0 +1,8 @@
+# Local development override: exposes the gateway on 8080 for the Vite dev server.
+# Usage (the frontend container must be stopped, otherwise the port is taken):
+#   docker compose stop frontend
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+# The Vite proxy stays on http://localhost:8080; core/auth/user are not published.
+services:
+  api-gateway:
+    ports: ["8080:8080"]

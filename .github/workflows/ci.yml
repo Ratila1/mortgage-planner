@@ -48,6 +48,90 @@ jobs:
         working-directory: backend
         run: gradle integrationTest --no-daemon
 
+  api-gateway:
+    name: API gateway
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+      - name: Unit and route tests
+        working-directory: api-gateway
+        run: gradle test --no-daemon
+
+  auth-service:
+    name: Auth service
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+      - name: Unit tests
+        working-directory: auth-service
+        run: gradle test --no-daemon
+
+  auth-service-integration:
+    name: Auth service integration (Testcontainers)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+      - name: Integration tests
+        working-directory: auth-service
+        run: gradle integrationTest --no-daemon
+
+  user-service:
+    name: User service
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+      - name: Unit and web tests
+        working-directory: user-service
+        run: gradle test --no-daemon
+
+  user-service-integration:
+    name: User service integration (Testcontainers)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+      - name: Integration tests
+        working-directory: user-service
+        run: gradle integrationTest --no-daemon
+
   sms-verification:
     name: SMS verification service
     runs-on: ubuntu-latest
@@ -115,6 +199,30 @@ jobs:
         run: |
           docker compose config -q
           docker compose build
+
+  e2e-smoke:
+    name: E2E smoke through gateway
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate stub env
+        run: |
+          echo "JWT_SECRET=ci-stub-$(openssl rand -hex 24)" >> .env
+          echo "SERVICE_TOKEN=ci-stub-$(openssl rand -hex 24)" >> .env
+          echo "POSTGRES_PASSWORD=ci-stub-$(openssl rand -hex 24)" >> .env
+          echo "RABBITMQ_PASSWORD=ci-stub-$(openssl rand -hex 24)" >> .env
+          echo "METRICS_USER=prometheus" >> .env
+          echo "METRICS_PASSWORD=ci-stub-$(openssl rand -hex 24)" >> .env
+      - name: Boot the stack and smoke the public flows
+        run: bash scripts/e2e-smoke.sh
+      - name: Dump service logs on failure
+        if: failure()
+        run: docker compose logs --tail=200
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v
 
   branch-policy:
     name: Branch policy
