@@ -1,0 +1,14 @@
+# Режим автотестов: credit-policy спрашивает чёрный список у WireMock вместо blacklist-service.
+# Запуск: docker compose -f docker-compose.yml -f docker-compose.autotests.yml up -d --build
+services:
+  wiremock:
+    image: wiremock/wiremock:3.9.1
+    ports: ["8095:8080"]
+    volumes:
+      - ./autotests/wiremock:/home/wiremock     # mappings/ — ответы по умолчанию
+
+  credit-policy:
+    environment:
+      BLACKLIST_URL: http://wiremock:8080/blacklist
+    depends_on:
+      wiremock: { condition: service_started }

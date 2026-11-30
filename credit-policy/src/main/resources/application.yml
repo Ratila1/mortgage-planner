@@ -5,7 +5,7 @@ spring:
     virtual:
       enabled: true
   datasource:
-    # Своя база: правила, цели, чёрный список, журнал расчётов. В базу монолита сервис не ходит (CREDIT_POLICY.md §7).
+    # Своя база: правила и журнал расчётов (чёрный список — в blacklist-service). В базу монолита сервис не ходит (CREDIT_POLICY.md §7).
     url: ${POLICY_DB_URL:jdbc:postgresql://localhost:5432/nosurprise_scoring}
     username: ${POLICY_DB_USER:nosurprise}
     password: ${POLICY_DB_PASSWORD:nosurprise}
@@ -45,6 +45,11 @@ app:
     # Тот же секрет, что у монолита: админка ходит сюда с access-токеном монолита.
     jwt-secret: ${JWT_SECRET:}
     business-zone: Europe/Minsk
+    # Сервис чёрного списка (BLACKLIST.md §7): проверка — синхронно при каждом расчёте.
+    blacklist:
+      url: ${BLACKLIST_URL:http://localhost:8093/blacklist}
+      service-key: ${BLACKLIST_SERVICE_KEY:}
+      timeout: 2s
 
 springdoc:
   api-docs:

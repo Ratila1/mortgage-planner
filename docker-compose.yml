@@ -108,7 +108,7 @@ services:
 
 
 
-  # Отдельные БД сервисов (credit-bureau, credit-policy) в том же Postgres. Одноразовый контейнер
+  # Отдельные БД сервисов (credit-bureau, credit-policy, blacklist-service) в том же Postgres. Одноразовый контейнер
   # при каждом `up` создаёт те, которых ещё нет: скрипты postgres-init срабатывают только на пустом volume,
   # а на уже существующем volume сервисы падали с «database ... does not exist».
   db-init:
@@ -121,7 +121,7 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:-nosurprise}
       PGDATABASE: ${POSTGRES_DB:-nosurprise}
     command: >
-      sh -c "for db in nosurprise_bureau nosurprise_scoring; do
+      sh -c "for db in nosurprise_bureau nosurprise_scoring nosurprise_blacklist; do
       psql -tAc \"SELECT 1 FROM pg_database WHERE datname = '$$db'\" | grep -q 1
       || psql -c \"CREATE DATABASE $$db\" || exit 1; done"
     restart: "no"
@@ -159,8 +159,9 @@ services:
     depends_on:
       db-init: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
+      blacklist-service: { condition: service_healthy }
     environment:
-      # своя БД: правила, цели, чёрный список, журнал расчётов (создаёт db-init, таблицы — Flyway сервиса).
+      # своя БД: правила и журнал расчётов (создаёт db-init, таблицы — Flyway сервиса).
       # В БД монолита сервис не ходит: данные для расчёта приходят в событии loan.scoring.requested.
       POLICY_DB_URL: jdbc:postgresql://postgres:5432/nosurprise_scoring
       POLICY_DB_USER: ${POSTGRES_USER:-nosurprise}
@@ -170,9 +171,33 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
       # тот же секрет, что у монолита: админка ходит сюда с access-токеном монолита
       JWT_SECRET: ${JWT_SECRET:-change-me-change-me-change-me-change-me}
+      # чёрный список проверяется синхронно перед каждым расчётом (BLACKLIST.md §7)
+      BLACKLIST_URL: http://blacklist-service:8093/blacklist
+      BLACKLIST_SERVICE_KEY: ${BLACKLIST_SERVICE_KEY:-dev-blacklist-service-key-change-me}
     expose: ["8092"]
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8092'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 40s
+
+  blacklist-service:   # чёрный список (BLACKLIST.md): админский API через nginx /blacklist/, /internal/** — только из docker-сети
+    build: ./blacklist-service
+    depends_on:
+      db-init: { condition: service_completed_successfully }
+    environment:
+      # своя БД: записи чёрного списка (создаёт db-init, таблицы — Flyway сервиса)
+      BLACKLIST_DB_URL: jdbc:postgresql://postgres:5432/nosurprise_blacklist
+      BLACKLIST_DB_USER: ${POSTGRES_USER:-nosurprise}
+      BLACKLIST_DB_PASSWORD: ${POSTGRES_PASSWORD:-nosurprise}
+      # тот же секрет, что у монолита: админка ходит сюда с access-токеном монолита
+      JWT_SECRET: ${JWT_SECRET:-change-me-change-me-change-me-change-me}
+      # ключ внутреннего API, общий с credit-policy
+      BLACKLIST_SERVICE_KEY: ${BLACKLIST_SERVICE_KEY:-dev-blacklist-service-key-change-me}
+    expose: ["8093"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8093'"]
       interval: 5s
       timeout: 3s
       retries: 30
@@ -182,7 +207,7 @@ services:
     build: ./frontend
     depends_on:
       backend: { condition: service_healthy }
-      # notification-service, credit-bureau и credit-policy nginx резолвит при запросе (см. frontend/nginx.conf):
+      # notification-service, credit-bureau, credit-policy и blacklist-service nginx резолвит при запросе (см. frontend/nginx.conf):
       # их падение не мешает подняться сайту, эти пути просто отвечают 502.
     ports: ["8080:80"]   # единая точка входа: фронт + /api + /oauth2
 

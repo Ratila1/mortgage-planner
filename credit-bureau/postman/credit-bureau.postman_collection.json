@@ -2630,12 +2630,12 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/credit-policy/api/admin/blacklist",
+              "raw": "{{apiUrl}}/blacklist/api/admin/blacklist",
               "host": [
                 "{{apiUrl}}"
               ],
               "path": [
-                "credit-policy",
+                "blacklist",
                 "api",
                 "admin",
                 "blacklist"
@@ -2831,12 +2831,12 @@
               }
             ],
             "url": {
-              "raw": "{{apiUrl}}/credit-policy/api/admin/blacklist/{{blacklistEntryId}}",
+              "raw": "{{apiUrl}}/blacklist/api/admin/blacklist/{{blacklistEntryId}}",
               "host": [
                 "{{apiUrl}}"
               ],
               "path": [
-                "credit-policy",
+                "blacklist",
                 "api",
                 "admin",
                 "blacklist",

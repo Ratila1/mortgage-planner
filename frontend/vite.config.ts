@@ -13,6 +13,7 @@ export default defineConfig({
       '/login/oauth2': 'http://localhost:8080',
       '/bureau': 'http://localhost:8080',
       '/credit-policy': 'http://localhost:8080',
+      '/blacklist': 'http://localhost:8080',
     },
   },
   test: {

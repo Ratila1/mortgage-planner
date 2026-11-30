@@ -65,6 +65,9 @@ backend/src/main/java/dev/nosurprise/
   notification/   уведомления (в БД + письма), consumer-ы очереди
   customer/       профиль клиента, подтверждение телефона, KYC (фото паспорта), панель пользователей админа
   loan/           микрозаймы: типы, заявки, договоры, подпись, кредитная история (Mongo) — см. MICROLOANS.md
+credit-bureau/    отдельный сервис: кредитная история для банков-партнёров по телефону/ФИО — см. CREDIT_BUREAU.md
+credit-policy/    отдельный сервис: скоринг заявок (класс, скорбалл, PD) — см. CREDIT_POLICY.md
+blacklist-service/ отдельный сервис: чёрный список (ведёт админ, проверяет скоринг по X-Service-Key) — см. BLACKLIST.md
 backend/src/main/resources/db/migration/   Flyway: V{N}__описание.sql
 frontend/src/                              React-приложение:
   api/          типы контракта (§9), http-клиент, моки (VITE_USE_MOCKS=true; по умолчанию — настоящий API)

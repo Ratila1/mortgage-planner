@@ -3,7 +3,7 @@ package dev.nosurprise.policy;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
-/** Сервис кредитной политики: скоринг заявок, правила, цели, чёрный список (CREDIT_POLICY.md). */
+/** Сервис кредитной политики: скоринг заявок и правила (CREDIT_POLICY.md); чёрный список — в blacklist-service. */
 @SpringBootApplication
 public class CreditPolicyApplication {
 

@@ -1,4 +1,4 @@
-package dev.nosurprise.policy.blacklist;
+package dev.nosurprise.blacklist.entry;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -10,7 +10,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * Запись чёрного списка (CREDIT_POLICY.md §7.4). Запрещает только новые займы. Ключ — телефон или
+ * Запись чёрного списка (BLACKLIST.md §3). Запрещает только новые займы. Ключ — телефон или
  * фамилия + имя (+ отчество, если указано) + дата рождения: новый аккаунт с тем же человеком не поможет.
  * Запись не удаляется, а снимается (removed_at): видно, кто и когда снял.
  */

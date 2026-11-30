@@ -1,8 +1,8 @@
-package dev.nosurprise.policy.blacklist;
+package dev.nosurprise.blacklist.entry;
 
-import dev.nosurprise.policy.common.ApiException;
-import dev.nosurprise.policy.common.ErrorCode;
-import dev.nosurprise.policy.common.Names;
+import dev.nosurprise.blacklist.common.ApiException;
+import dev.nosurprise.blacklist.common.ErrorCode;
+import dev.nosurprise.blacklist.common.Names;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -13,9 +13,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
-/** Чёрный список: ведёт только админ, автоматически никто не попадает (CREDIT_POLICY.md §7.4). */
+/** Чёрный список: ведёт только админ, автоматически никто не попадает (BLACKLIST.md §1). */
 @Service
 public class BlacklistService {
 
@@ -27,10 +28,14 @@ public class BlacklistService {
         this.clock = clock;
     }
 
+    /**
+     * Активные записи, совпавшие с человеком (BLACKLIST.md §4): по телефону или по ФИО + дате рождения;
+     * отчество сравнивается, только если указано в записи. Пустой список — человека в ЧС нет.
+     */
     @Transactional(readOnly = true)
-    public boolean isBlacklisted(String phone, String lastName, String firstName, String middleName,
-                                 LocalDate birthDate) {
-        return repository.matches(blankToNull(phone), Names.normalize(lastName), Names.normalize(firstName),
+    public List<BlacklistEntry> findMatches(String phone, String lastName, String firstName, String middleName,
+                                            LocalDate birthDate) {
+        return repository.findMatches(blankToNull(phone), Names.normalize(lastName), Names.normalize(firstName),
                 Names.normalize(middleName), birthDate, clock.instant());
     }
 

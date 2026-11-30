@@ -19,7 +19,8 @@ public class OpenApiConfig {
                         .title("Кредитная политика «Тмыв денег»")
                         .version("v1")
                         .description("""
-                                Скоринг заявок на микрозайм: правила, справочник целей, чёрный список и журнал расчётов.
+                                Скоринг заявок на микрозайм: правила и журнал расчётов.
+                                Чёрный список — отдельный сервис blacklist-service (/blacklist/swagger-ui.html).
                                 Сам расчёт запускается событием loan.scoring.requested из монолита (RabbitMQ);
                                 здесь — админский API. Нужен access-токен пользователя с ролью ADMIN."""))
                 .components(new Components().addSecuritySchemes("bearer", new SecurityScheme()

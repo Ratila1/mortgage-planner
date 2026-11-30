@@ -1,0 +1,5 @@
+# docker compose -f docker-compose.yml -f load/docker-compose.load.yml up -d --build
+services:
+  backend:
+    environment:
+      APP_RATELIMIT_AUTH_LOGINPERMINUTE: "100000"

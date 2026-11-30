@@ -1,6 +1,6 @@
 package dev.nosurprise.policy.scoring;
 
-import dev.nosurprise.policy.blacklist.BlacklistService;
+import dev.nosurprise.policy.blacklist.BlacklistClient;
 import dev.nosurprise.policy.common.ApiException;
 import dev.nosurprise.policy.common.ErrorCode;
 import dev.nosurprise.policy.config.PolicyProperties;
@@ -33,13 +33,13 @@ public class ScoringService {
 
     private final ScoringResultRepository results;
     private final RuleService rules;
-    private final BlacklistService blacklist;
+    private final BlacklistClient blacklist;
     private final ObjectMapper objectMapper;
     private final PolicyProperties properties;
     private final Clock clock;
 
-    public ScoringService(ScoringResultRepository results, RuleService rules, BlacklistService blacklist, ObjectMapper objectMapper, PolicyProperties properties,
-                          Clock clock) {
+    public ScoringService(ScoringResultRepository results, RuleService rules, BlacklistClient blacklist,
+                          ObjectMapper objectMapper, PolicyProperties properties, Clock clock) {
         this.results = results;
         this.rules = rules;
         this.blacklist = blacklist;
@@ -62,6 +62,8 @@ public class ScoringService {
         // Балл цели — из типа займа в событии (CREDIT_POLICY.md §3.2); справочника целей здесь нет.
         Optional<BigDecimal> purposeScore = request.loan() == null ? Optional.empty()
                 : Optional.ofNullable(request.loan().purposeScore());
+        // Синхронный вызов сервиса чёрного списка (BLACKLIST.md §7). Сбой — исключение: без проверки не считаем,
+        // сообщение уходит на повтор, затем в DLQ. На повторной доставке уже посчитанного запроса не вызывается.
         boolean blacklisted = blacklist.isBlacklisted(applicant.phone(), applicant.lastName(), applicant.firstName(),
                 applicant.middleName(), applicant.birthDate());
         Instant now = clock.instant();

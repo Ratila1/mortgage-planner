@@ -6,7 +6,7 @@
 - **Часть A — монолит** (`backend/`): только то, без чего нельзя, потому что монолит — хозяин заявки:
   новые поля профиля, статус `OVERDUE`, запрос скоринга и приём результата, запрет одобрения без скоринга.
 - **Часть B — микросервис** `credit-policy/` (корень репозитория): правила, расчёт,
-  чёрный список, журнал расчётов, админский API.
+  журнал расчётов, админский API. Чёрный список вынесен в отдельный сервис `blacklist-service/` (BLACKLIST.md).
 - **Часть C — бюро** (`credit-bureau/`): просрочка видна банкам.
 
 Монолит в будущем будет разрезан на сервисы, поэтому всё, что относится к риску, живёт в `credit-policy`,
@@ -243,12 +243,11 @@ SUBMITTED → APPROVED → ACTIVE ──(due_date прошла)──→ OVERDUE
 - Аутентификация админского API — JWT монолита (HS256, общий `JWT_SECRET`, claim `roles`), нужна роль `ADMIN`.
   Монолит запросы админки к credit-policy не проксирует.
 
-### 7.1 Таблицы (`V1__credit_policy.sql`)
+### 7.1 Таблицы (`V1__credit_policy.sql`; `purposes` удалена в V2, `blacklist_entries` — в V3)
 
 | Таблица | Колонки | Назначение |
 |---|---|---|
 | `rule_sets` | `version` PK, `rules jsonb`, `active`, `comment`, `created_by`, `created_at` | Версии правил; активна ровно одна (частичный уникальный индекс) |
-| `blacklist_entries` | `id`, `phone`, `last_name_norm`, `first_name_norm`, `middle_name_norm`, `birth_date`, `reason`, `added_by`, `created_at`, `expires_at`, `removed_at`, `removed_by` | Чёрный список |
 | `scoring_results` | `id`, `request_id` UNIQUE, `application_id`, `user_id`, `status`, `score`, `points`, `rating_class`, `pd`, `decision`, `reasons jsonb`, `breakdown jsonb`, `input jsonb`, `rules_version`, `created_at` | Журнал расчётов: вход, расшифровка, версия правил |
 
 ### 7.2 Обработка запроса
@@ -256,7 +255,8 @@ SUBMITTED → APPROVED → ACTIVE ──(due_date прошла)──→ OVERDUE
 ```
 сообщение loan.scoring.requested
  ├─ результат с этим requestId уже есть → опубликовать его ещё раз (идемпотентность)
- └─ иначе: активные правила + балл цели из события + чёрный список → ScoringEngine (чистая функция)
+ └─ иначе: проверка в blacklist-service (синхронно, §7.4) → активные правила + балл цели из события
+           + признак ЧС → ScoringEngine (чистая функция)
            → сохранить scoring_results → опубликовать loan.scoring.completed (с подтверждением брокера)
 ```
 
@@ -279,7 +279,11 @@ SUBMITTED → APPROVED → ACTIVE ──(due_date прошла)──→ OVERDUE
 
 ### 7.4 Чёрный список
 
-| | Блокировка (есть в монолите) | Чёрный список (credit-policy) |
+Вынесен в отдельный сервис `blacklist-service/` — подробности в BLACKLIST.md. credit-policy перед расчётом
+вызывает `POST /blacklist/internal/v1/checks` (ключ `X-Service-Key`, таймаут 2 с). Ошибка вызова — расчёт
+не делается (fail closed): повтор доставки, затем DLQ, заявка остаётся PENDING до повтора по кнопке админа.
+
+| | Блокировка (есть в монолите) | Чёрный список (blacklist-service) |
 |---|---|---|
 | Запрещает | вход в аккаунт | только новые займы |
 | По чему | `user_id` | телефон **или** фамилия + имя (+ отчество, если указано) + дата рождения |
@@ -332,12 +336,9 @@ SUBMITTED → APPROVED → ACTIVE ──(due_date прошла)──→ OVERDUE
 | GET | `/api/admin/rules/versions` | Все версии |
 | POST | `/api/admin/rules` | Новая версия (валидируется, не активна) |
 | POST | `/api/admin/rules/{version}/activate` | Сделать активной |
-| GET | `/api/admin/blacklist?query=&activeOnly=&page=&size=` | Список |
-| POST | `/api/admin/blacklist` | Добавить |
-| DELETE | `/api/admin/blacklist/{id}` | Снять (мягко) |
 
 Ошибки — `application/problem+json` с полем `code`, как в монолите. Swagger UI:
-`/credit-policy/swagger-ui.html`.
+`/credit-policy/swagger-ui.html`. API чёрного списка — в blacklist-service: `/blacklist/api/admin/blacklist` (BLACKLIST.md §4).
 
 ## Часть C. Бюро
 
@@ -351,7 +352,8 @@ VIEW `bureau_applicant_lookup` включает `OVERDUE` (миграция мо
 
 - `docker-compose.yml`: сервис `credit-policy`; `db-init` создаёт `nosurprise_scoring`.
 - nginx: `location /credit-policy/` → `credit-policy:8092` (через resolver, как бюро).
-- Переменные: `JWT_SECRET` (общий), `RABBITMQ_*`, `POLICY_DB_*`.
+- Переменные: `JWT_SECRET` (общий), `RABBITMQ_*`, `POLICY_DB_*`, `BLACKLIST_URL`, `BLACKLIST_SERVICE_KEY`.
+- Сервис `blacklist-service` (BLACKLIST.md): БД `nosurprise_blacklist`, nginx `/blacklist/` (без `/blacklist/internal/`).
 
 ## 12. Тесты
 
@@ -378,7 +380,8 @@ VIEW `bureau_applicant_lookup` включает `OVERDUE` (миграция мо
 7. Клиенту при автоотказе — только общая причина, уведомление и письмо.
 8. Админ не одобряет без результата скоринга; отклонять без скоринга можно.
 9. Профиль без новых полей → подать заявку нельзя (форма профиля требует их обязательно).
-10. Чёрный список ведёт только админ; это не блокировка аккаунта.
+10. Чёрный список ведёт только админ; это не блокировка аккаунта. Живёт в отдельном сервисе blacklist-service,
+    скоринг проверяет его синхронно и без ответа не считает (fail closed).
 11. Расчёт асинхронный через RabbitMQ; credit-policy не ходит в БД монолита.
 12. Просрочка: статус `OVERDUE`, фактическая дата оплаты при погашении, напоминания 1/3/7 день, без пролонгации.
 13. Минимум изменений в монолите: риск живёт в credit-policy.
