@@ -55,8 +55,13 @@ public class AuthService {
     }
 
     public void logout(String refreshCookieValue) {
-        if (refreshCookieValue != null) {
+        if (refreshCookieValue == null) {
+            return;
+        }
+        try {
             refreshTokenService.revoke(refreshCookieValue);
+        } catch (InvalidRefreshTokenException ex) {
+            // Logout is idempotent: a malformed/expired cookie is not an error, the cookie is cleared anyway.
         }
     }
 
