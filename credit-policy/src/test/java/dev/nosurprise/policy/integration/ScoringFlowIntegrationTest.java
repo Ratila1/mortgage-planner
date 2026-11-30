@@ -58,7 +58,7 @@ class ScoringFlowIntegrationTest {
 
     @BeforeEach
     void bindResultQueue() {
-        Queue queue = new Queue(RESULT_Q, false, false, true);
+        Queue queue = new Queue(RESULT_Q, true, false, false);
         admin.declareQueue(queue);
         admin.declareBinding(BindingBuilder.bind(queue).to(new TopicExchange(RabbitConfig.EVENTS_EXCHANGE))
                 .with(ScoringCompleted.ROUTING_KEY));
