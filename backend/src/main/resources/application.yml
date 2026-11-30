@@ -7,7 +7,7 @@ spring:
   datasource:
     url: ${POSTGRES_URL:jdbc:postgresql://localhost:5432/nosurprise}
     username: ${POSTGRES_USER:nosurprise}
-    password: ${POSTGRES_PASSWORD:nosurprise}
+    password: ${POSTGRES_PASSWORD:}
   flyway:
     # Сид из профиля seed (db/seed, repeatable): без профиля он «пропал» локально — это не ошибка валидации.
     ignore-migration-patterns: "*:future,repeatable:missing"
@@ -31,7 +31,7 @@ spring:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:guest}
-    password: ${RABBITMQ_PASSWORD:guest}
+    password: ${RABBITMQ_PASSWORD:}
     publisher-confirm-type: correlated   # К4: издатель дожидается подтверждения доставки брокером
     publisher-returns: true          # К4: неразместимое сообщение возвращается (ReturnedMessage)
     template:

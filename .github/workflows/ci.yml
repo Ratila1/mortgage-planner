@@ -109,6 +109,8 @@ jobs:
         run: |
           echo "JWT_SECRET=ci-stub-$(openssl rand -hex 24)" >> .env
           echo "SERVICE_TOKEN=ci-stub-$(openssl rand -hex 24)" >> .env
+          echo "POSTGRES_PASSWORD=ci-stub-$(openssl rand -hex 24)" >> .env
+          echo "RABBITMQ_PASSWORD=ci-stub-$(openssl rand -hex 24)" >> .env
       - name: Validate and build images
         run: |
           docker compose config -q

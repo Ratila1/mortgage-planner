@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-nosurprise}
       POSTGRES_USER: ${POSTGRES_USER:-nosurprise}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nosurprise}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
     ports: ["5432:5432"]
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -39,7 +39,7 @@ services:
     image: rabbitmq:4-management-alpine
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?}
     ports: ["5672:5672", "15672:15672"]
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
@@ -64,24 +64,24 @@ services:
     environment:
       POSTGRES_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-nosurprise}
       POSTGRES_USER: ${POSTGRES_USER:-nosurprise}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nosurprise}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       MONGODB_URI: mongodb://mongo:27017/nosurprise
       REDIS_HOST: redis
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-guest}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       MAIL_HOST: mailpit
-      JWT_SECRET: ${JWT_SECRET:-change-me-change-me-change-me-change-me}
+      JWT_SECRET: ${JWT_SECRET:?}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
       APP_ADMIN_EMAIL: ${APP_ADMIN_EMAIL:-admin@nosurprise.local}
-      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-admin12345}
+      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-}
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       METRICS_USER: ${METRICS_USER:-prometheus}
-      METRICS_PASSWORD: ${METRICS_PASSWORD:-prometheus}
+      METRICS_PASSWORD: ${METRICS_PASSWORD:-}
       SPRING_RABBITMQ_PUBLISHER_CONFIRM_TYPE: correlated
       SMS_CLIENT_BASE_URL: http://sms-verification-service:8091
       SMS_CLIENT_SERVICE_JWT_SECRET: ${JWT_SECRET}
@@ -107,7 +107,7 @@ services:
       DB_NAME: ${POSTGRES_DB:-nosurprise}
       DB_SCHEMA: sms
       DB_USER: ${POSTGRES_USER:-nosurprise}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:-nosurprise}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
@@ -124,7 +124,7 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER:-guest}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?}
       MAIN_BACKEND_URL: http://backend:8080
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
@@ -148,7 +148,7 @@ services:
     environment:
       PGHOST: postgres
       PGUSER: ${POSTGRES_USER:-nosurprise}
-      PGPASSWORD: ${POSTGRES_PASSWORD:-nosurprise}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
       PGDATABASE: ${POSTGRES_DB:-nosurprise}
     command: >
       sh -c "for db in nosurprise_bureau nosurprise_scoring; do
@@ -165,10 +165,10 @@ services:
     environment:
       BUREAU_DB_URL: jdbc:postgresql://postgres:5432/nosurprise_bureau
       BUREAU_DB_USER: ${POSTGRES_USER:-nosurprise}
-      BUREAU_DB_PASSWORD: ${POSTGRES_PASSWORD:-nosurprise}
+      BUREAU_DB_PASSWORD: ${POSTGRES_PASSWORD:?}
       LOOKUP_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-nosurprise}
       LOOKUP_DB_USER: ${LOOKUP_DB_USER:-${POSTGRES_USER:-nosurprise}}
-      LOOKUP_DB_PASSWORD: ${LOOKUP_DB_PASSWORD:-${POSTGRES_PASSWORD:-nosurprise}}
+      LOOKUP_DB_PASSWORD: ${LOOKUP_DB_PASSWORD:-${POSTGRES_PASSWORD:?}}
       MONGODB_URI: mongodb://mongo:27017/nosurprise
       REDIS_HOST: redis
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
@@ -190,11 +190,11 @@ services:
     environment:
       POLICY_DB_URL: jdbc:postgresql://postgres:5432/nosurprise_scoring
       POLICY_DB_USER: ${POSTGRES_USER:-nosurprise}
-      POLICY_DB_PASSWORD: ${POSTGRES_PASSWORD:-nosurprise}
+      POLICY_DB_PASSWORD: ${POSTGRES_PASSWORD:?}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-guest}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
-      JWT_SECRET: ${JWT_SECRET:-change-me-change-me-change-me-change-me}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      JWT_SECRET: ${JWT_SECRET:?}
     expose: ["8092"]
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8092'"]
@@ -223,7 +223,7 @@ services:
       sms-verification-service: { condition: service_healthy }
     environment:
       METRICS_USER: ${METRICS_USER:-prometheus}
-      METRICS_PASSWORD: ${METRICS_PASSWORD:-prometheus}
+      METRICS_PASSWORD: ${METRICS_PASSWORD:-}
     volumes:
       - ./monitoring/prometheus/prometheus.template.yml:/etc/prometheus/prometheus.template.yml:ro
     entrypoint: ["/bin/sh", "-c"]
@@ -239,7 +239,7 @@ services:
     depends_on: [prometheus]
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
     ports: ["3000:3000"]

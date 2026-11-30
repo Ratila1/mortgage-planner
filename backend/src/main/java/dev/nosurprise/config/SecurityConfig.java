@@ -55,10 +55,10 @@ import java.util.Map;
 @EnableWebSecurity
 public class SecurityConfig {
 
-    @Value("${app.metrics.username:prometheus}")
+    @Value("${app.metrics.username:}")
     private String metricsUsername;
 
-    @Value("${app.metrics.password:prometheus}")
+    @Value("${app.metrics.password:}")
     private String metricsPassword;
 
     @Bean
@@ -68,7 +68,8 @@ public class SecurityConfig {
 
     @Bean
     UserDetailsService metricsUserDetailsService(PasswordEncoder encoder) {
-        if (metricsPassword == null || metricsPassword.isBlank()) {
+        if (metricsUsername == null || metricsUsername.isBlank()
+                || metricsPassword == null || metricsPassword.isBlank()) {
             return new InMemoryUserDetailsManager();
         }
         UserDetails user = User.withUsername(metricsUsername)
