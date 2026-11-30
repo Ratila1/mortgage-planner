@@ -30,12 +30,12 @@ class BindingServiceTest {
     private static final UUID OTHER = UUID.fromString("33333333-3333-3333-3333-333333333333");
 
     private final TelegramBindingRepository repository = mock(TelegramBindingRepository.class);
-    private final MainBackendClient backend = mock(MainBackendClient.class);
+    private final UserServiceClient userService = mock(UserServiceClient.class);
     private final TelegramBotService bot = mock(TelegramBotService.class);
     private final TelegramEventPublisher events = mock(TelegramEventPublisher.class);
     private final PhoneNormalizer normalizer = mock(PhoneNormalizer.class);
     private final BindingService service = new BindingService(repository,
-            Clock.fixed(NOW, ZoneOffset.UTC), backend, bot, events, normalizer);
+            Clock.fixed(NOW, ZoneOffset.UTC), userService, bot, events, normalizer);
 
     @Test
     @DisplayName("новый Telegram-аккаунт привязывается к пользователю")
@@ -55,7 +55,7 @@ class BindingServiceTest {
     @DisplayName("неоднозначный номер не привязывается, а объясняет причину")
     void ambiguousPhoneIsNotBound() {
         when(normalizer.toE164("+375291234567")).thenReturn("+375291234567");
-        when(backend.findUserIdByPhone("+375291234567")).thenThrow(new AmbiguousPhoneException());
+        when(userService.findUserIdByPhone("+375291234567")).thenThrow(new AmbiguousPhoneException());
 
         assertThat(service.bindContact(42L, "+375291234567", "ivan")).isFalse();
 
@@ -69,7 +69,7 @@ class BindingServiceTest {
     void bindsBareInternationalPhone() {
         when(normalizer.toE164("375336405030")).thenThrow(new ValidationException("Invalid phone number"));
         when(normalizer.toE164("+375336405030")).thenReturn("+375336405030");
-        when(backend.findUserIdByPhone("+375336405030")).thenReturn(Optional.of(USER));
+        when(userService.findUserIdByPhone("+375336405030")).thenReturn(Optional.of(USER));
         when(repository.findByTelegramId(42L)).thenReturn(Optional.empty());
         when(repository.findById(USER)).thenReturn(Optional.empty());
         when(repository.save(any(TelegramBinding.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -77,7 +77,7 @@ class BindingServiceTest {
         assertThat(service.bindContact(42L, "375336405030", "ivan")).isTrue();
 
         verify(normalizer).toE164("+375336405030");
-        verify(backend).findUserIdByPhone("+375336405030");
+        verify(userService).findUserIdByPhone("+375336405030");
         verify(events).telegramLinked(USER, 42L, "+375336405030");
         verify(bot).sendMessage(42L, "Аккаунт привязан. Коды подтверждения будут приходить сюда.");
     }
@@ -92,7 +92,7 @@ class BindingServiceTest {
 
         verify(normalizer).toE164("not-a-phone");
         verify(normalizer, never()).toE164("+not-a-phone");
-        verifyNoInteractions(backend, bot, events, repository);
+        verifyNoInteractions(userService, bot, events, repository);
     }
 
     @Test

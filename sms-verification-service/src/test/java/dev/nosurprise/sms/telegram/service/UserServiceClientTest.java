@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class MainBackendClientTest {
+class UserServiceClientTest {
 
     private static final UUID USER = UUID.fromString("5cdd374b-2d0a-4d61-915d-76c612b493e4");
 
@@ -29,7 +29,7 @@ class MainBackendClientTest {
     void startServer() throws IOException {
         responseStatus.set(200);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/api/internal/users/by-phone", exchange -> {
+        server.createContext("/internal/v1/users/by-phone", exchange -> {
             rawQuery.set(exchange.getRequestURI().getRawQuery());
             byte[] body = ("{\"userId\":\"" + USER + "\"}").getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
@@ -49,7 +49,7 @@ class MainBackendClientTest {
     @Test
     @DisplayName("плюс в номере кодируется в query при поиске пользователя")
     void encodesPlusInPhoneQuery() {
-        MainBackendClient client = new MainBackendClient(baseUrl(), Duration.ofSeconds(2), "test-token");
+        UserServiceClient client = new UserServiceClient(baseUrl(), Duration.ofSeconds(2), "test-token");
 
         assertThat(client.findUserIdByPhone("+375336405030")).contains(USER);
         assertThat(rawQuery.get()).isEqualTo("phone=%2B375336405030");
@@ -59,7 +59,7 @@ class MainBackendClientTest {
     @DisplayName("404 по номеру по-прежнему означает отсутствие пользователя")
     void notFoundMeansNoUser() {
         responseStatus.set(404);
-        MainBackendClient client = new MainBackendClient(baseUrl(), Duration.ofSeconds(2), "test-token");
+        UserServiceClient client = new UserServiceClient(baseUrl(), Duration.ofSeconds(2), "test-token");
 
         assertThat(client.findUserIdByPhone("+375336405030")).isEmpty();
         assertThat(rawQuery.get()).isEqualTo("phone=%2B375336405030");
