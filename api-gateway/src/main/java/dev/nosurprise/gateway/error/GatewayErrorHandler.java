@@ -41,6 +41,12 @@ public class GatewayErrorHandler implements ErrorWebExceptionHandler {
         if (ex instanceof ResponseStatusException statusException) {
             return respond(exchange, statusException.getStatusCode().value(), statusException.getReason());
         }
+        if (isKeyRetrievalFailure(ex)) {
+            // Auth is down and the JWKS is not cached: the access token may be valid, so answer 503, not 401/502.
+            log.warn("authorization keys are unavailable: {}", ex.getMessage());
+            return ProblemJson.write(objectMapper, exchange, HttpStatus.SERVICE_UNAVAILABLE,
+                    ErrorCode.DEPENDENCY_UNAVAILABLE, "authorization keys are unavailable, try again later");
+        }
         if (hasCause(ex, TimeoutException.class) || ex.getClass().getName().contains("TimeoutException")) {
             log.warn("gateway timeout: {}", ex.getMessage());
             return ProblemJson.write(objectMapper, exchange, HttpStatus.GATEWAY_TIMEOUT,
@@ -83,6 +89,22 @@ public class GatewayErrorHandler implements ErrorWebExceptionHandler {
     private static boolean hasCause(Throwable ex, Class<? extends Throwable> type) {
         for (Throwable current = ex; current != null; current = current.getCause()) {
             if (type.isInstance(current)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * JWKS retrieval failed (auth-service is down and the keys are not cached). Spring Security wraps
+     * the Nimbus error without a dedicated type, so the message identifies it.
+     */
+    static boolean isKeyRetrievalFailure(Throwable ex) {
+        for (Throwable current = ex; current != null; current = current.getCause()) {
+            String name = current.getClass().getName();
+            String message = current.getMessage();
+            if (name.contains("RemoteKeySourceException")
+                    || (message != null && message.contains("Could not obtain the keys"))) {
                 return true;
             }
         }

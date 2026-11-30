@@ -33,6 +33,17 @@ class GatewayErrorHandlerTest {
     }
 
     @Test
+    void jwksRetrievalFailureBecomesServiceUnavailable() {
+        MockServerWebExchange exchange = exchange();
+
+        handler.handle(exchange, new RuntimeException("Could not obtain the keys",
+                new ConnectException("auth-service:8081 connection refused"))).block();
+
+        // The token may be valid, so this is not 401: Auth is unavailable and the keys are not cached.
+        assertProblem(exchange, 503, "DEPENDENCY_UNAVAILABLE");
+    }
+
+    @Test
     void unknownHostBecomesBadGateway() {
         MockServerWebExchange exchange = exchange();
 
