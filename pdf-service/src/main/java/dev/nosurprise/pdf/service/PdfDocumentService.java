@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -149,7 +150,7 @@ public class PdfDocumentService {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             digest.update(data);
             byte[] hash = digest.digest();
-            return java.util.HexFormat.of().formatHash(hash);
+            return java.util.HexFormat.of().formatHex(hash);
         } catch (Exception ex) {
             throw new IllegalStateException("failed to compute sha256", ex);
         }
