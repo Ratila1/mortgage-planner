@@ -23,7 +23,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(properties = {
         "AUTH_URI=http://auth-service:8081",
         "USER_URI=http://user-service:8082",
-        "CORE_URI=http://core:8080"
+        "CORE_URI=http://core:8080",
+        "MORTGAGE_URI=http://mortgage-service:8095",
+        "NOTIFICATION_URI=http://notification-service:8093"
 })
 class GatewayRoutesTest {
 
@@ -43,8 +45,8 @@ class GatewayRoutesTest {
                 "user-admin",
                 "core-admin",
                 "core-loans",
-                "core-mortgage",
-                "core-notifications",
+                "mortgage",
+                "notification",
                 "core-fallback");
     }
 
@@ -68,12 +70,13 @@ class GatewayRoutesTest {
                 "/api/admin/users/{id}/credit-history");
         assertRoute(routes.get("core-admin"), "http://core:8080",
                 "/api/admin/loan-applications/**", "/api/admin/loan-types/**",
-                "/api/admin/credit-history/**", "/api/admin/loan-state-metrics/**", "/api/admin/offers/**");
+                "/api/admin/credit-history/**", "/api/admin/loan-state-metrics/**");
         assertRoute(routes.get("core-loans"), "http://core:8080",
                 "/api/loans/**", "/api/loan-types", "/api/admin/**");
-        assertRoute(routes.get("core-mortgage"), "http://core:8080",
-                "/api/calc/**", "/api/scenarios/**", "/api/offers");
-        assertRoute(routes.get("core-notifications"), "http://core:8080",
+        assertRoute(routes.get("mortgage"), "http://mortgage-service:8095",
+                "/api/calc/**", "/api/scenarios/**", "/api/offers",
+                "/api/admin/offers", "/api/admin/offers/**");
+        assertRoute(routes.get("notification"), "http://notification-service:8093",
                 "/api/notifications/**");
         assertRoute(routes.get("core-fallback"), "http://core:8080",
                 "/api/**");

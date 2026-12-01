@@ -32,19 +32,23 @@ spring:
             - id: core-admin
               uri: ${CORE_URI:http://core:8080}
               predicates:
-                - Path=/api/admin/loan-applications/**,/api/admin/loan-types/**,/api/admin/credit-history/**,/api/admin/loan-state-metrics/**,/api/admin/offers/**
+                - Path=/api/admin/loan-applications/**,/api/admin/loan-types/**,/api/admin/credit-history/**,/api/admin/loan-state-metrics/**
             - id: core-loans
               uri: ${CORE_URI:http://core:8080}
               predicates:
                 - Path=/api/loans/**,/api/loan-types,/api/admin/**
-            - id: core-mortgage
-              uri: ${CORE_URI:http://core:8080}
+            - id: mortgage
+              uri: ${MORTGAGE_URI:http://mortgage-service:8095}
               predicates:
-                - Path=/api/calc/**,/api/scenarios/**,/api/offers
-            - id: core-notifications
-              uri: ${CORE_URI:http://core:8080}
+                - Path=/api/calc/**,/api/scenarios/**,/api/offers,/api/admin/offers,/api/admin/offers/**
+              filters:
+                - RewritePath=/api/(?<seg>.*), /mortgage/api/${seg}
+            - id: notification
+              uri: ${NOTIFICATION_URI:http://notification-service:8093}
               predicates:
                 - Path=/api/notifications/**
+              filters:
+                - RewritePath=/api/(?<seg>.*), /notification/api/${seg}
             - id: core-fallback
               uri: ${CORE_URI:http://core:8080}
               predicates:

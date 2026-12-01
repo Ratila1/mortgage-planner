@@ -132,6 +132,100 @@ jobs:
         working-directory: user-service
         run: gradle integrationTest --no-daemon
 
+  mortgage-service:
+    name: Mortgage service
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+      - name: Publish common-lib
+        run: cd common-lib && gradle publishToMavenLocal --no-daemon
+      - name: Unit tests
+        working-directory: mortgage-service
+        run: gradle test --no-daemon
+
+  mortgage-service-integration:
+    name: Mortgage service integration (Testcontainers)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+      - name: Publish common-lib
+        run: cd common-lib && gradle publishToMavenLocal --no-daemon
+      - name: Integration tests
+        working-directory: mortgage-service
+        run: gradle integrationTest --no-daemon
+
+  pdf-service:
+    name: PDF service
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+      - name: Publish common-lib
+        run: cd common-lib && gradle publishToMavenLocal --no-daemon
+      - name: Unit tests
+        working-directory: pdf-service
+        run: gradle test --no-daemon
+
+  pdf-service-integration:
+    name: PDF service integration (Testcontainers)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+      - name: Publish common-lib
+        run: cd common-lib && gradle publishToMavenLocal --no-daemon
+      - name: Integration tests
+        working-directory: pdf-service
+        run: gradle integrationTest --no-daemon
+
+  notification-service:
+    name: Notification service
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+      - name: Publish common-lib
+        run: cd common-lib && gradle publishToMavenLocal --no-daemon
+      - name: Unit tests
+        working-directory: notification-service
+        run: gradle test --no-daemon
+
   sms-verification:
     name: SMS verification service
     runs-on: ubuntu-latest
