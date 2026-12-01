@@ -7,4 +7,5 @@ spring:
 
 app:
   pdf:
+    service-token: pdf-service-secret-token
     jwk-set-uri: http://localhost:1/jwks
