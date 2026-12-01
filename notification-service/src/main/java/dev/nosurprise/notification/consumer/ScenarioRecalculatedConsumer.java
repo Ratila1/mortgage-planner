@@ -1,7 +1,9 @@
 package dev.nosurprise.notification.consumer;
 
 import dev.nosurprise.common.event.ScenarioRecalculated;
+import dev.nosurprise.notification.config.RabbitConfig;
 import dev.nosurprise.notification.domain.Notification;
+import dev.nosurprise.notification.client.UserServiceClient;
 import dev.nosurprise.notification.service.MailService;
 import dev.nosurprise.notification.service.NotificationService;
 import org.slf4j.Logger;
@@ -13,6 +15,7 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -27,21 +30,28 @@ public class ScenarioRecalculatedConsumer {
 
     private final NotificationService notificationService;
     private final MailService mailService;
+    private final UserServiceClient userServiceClient;
     private final StringRedisTemplate redis;
 
     public ScenarioRecalculatedConsumer(NotificationService notificationService,
                                         MailService mailService,
+                                        UserServiceClient userServiceClient,
                                         StringRedisTemplate redis) {
         this.notificationService = notificationService;
         this.mailService = mailService;
+        this.userServiceClient = userServiceClient;
         this.redis = redis;
     }
 
-    @RabbitListener(queues = "scenario.recalculated.q")
+    @RabbitListener(queues = RabbitConfig.SCENARIO_RECALCULATED_Q)
     public void on(ScenarioRecalculated event) {
-        if (event == null || event.eventId() == null) {
+        if (event == null || event.eventId() == null || event.userId() == null
+                || event.scenarioId() == null || event.oldRate() == null
+                || event.newRate() == null || event.oldMonthlyPayment() == null
+                || event.newMonthlyPayment() == null || event.oldOverpayment() == null
+                || event.newOverpayment() == null) {
             log.warn("Received invalid ScenarioRecalculated event");
-            return;
+            throw new IllegalArgumentException("invalid ScenarioRecalculated event");
         }
 
         String key = IDEMPOTENCY_PREFIX + event.eventId();
@@ -68,9 +78,23 @@ public class ScenarioRecalculatedConsumer {
             );
             notificationService.createIfAbsent(notification);
 
-            // Отправляем email (нужен email пользователя — получаем через UserServiceClient или из события)
-            // В событии нет email, поэтому используем шаблон mail.requested через MailRequested publisher
-            // Но для простоты здесь просто логируем — реальную отправку email можно вынести в отдельный consumer
+            // Отправляем email пользователю (email получаем из user-service).
+            Optional<String> emailOpt = userServiceClient.getUserEmail(event.userId());
+            if (emailOpt.isPresent()) {
+                Map<String, String> data = new HashMap<>();
+                data.put("scenarioId", event.scenarioId().toString());
+                data.put("oldRate", String.format("%.2f", event.oldRate()));
+                data.put("oldMonthlyPayment", String.format("%.2f", event.oldMonthlyPayment()));
+                data.put("oldOverpayment", String.format("%.2f", event.oldOverpayment()));
+                data.put("newRate", String.format("%.2f", event.newRate()));
+                data.put("newMonthlyPayment", String.format("%.2f", event.newMonthlyPayment()));
+                data.put("newOverpayment", String.format("%.2f", event.newOverpayment()));
+                data.put("link", "/scenarios/" + event.scenarioId());
+                mailService.sendFromTemplate(emailOpt.get(), "scenario.recalculated", "ru", data);
+            } else {
+                log.warn("User email not found for user {}, skipping email", event.userId());
+            }
+
             log.info("Created notification for scenario {} user {}", event.scenarioId(), event.userId());
 
             redis.opsForValue().set(key, "done", Duration.ofDays(7));

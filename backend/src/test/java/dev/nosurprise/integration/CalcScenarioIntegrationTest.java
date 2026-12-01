@@ -9,7 +9,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -39,20 +38,10 @@ class CalcScenarioIntegrationTest extends AbstractIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private StringRedisTemplate redis;
-
-    @Autowired
     private MongoTemplate mongo;
 
     @Autowired
     private ObjectMapper objectMapper;
-
-    private AuthFixture auth;
-
-    @BeforeEach
-    void createAuthFixture() {
-        auth = new AuthFixture(api, jdbc, redis, objectMapper);
-    }
 
     @Test
     @DisplayName("анонимный расчёт: 200, график на весь срок, документ в Mongo с expireAt ~7 дней")

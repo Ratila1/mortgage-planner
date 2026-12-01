@@ -2,7 +2,6 @@ package dev.nosurprise.integration;
 
 import dev.nosurprise.calc.repository.CalculationDocument;
 import dev.nosurprise.config.RabbitMailConfig;
-import dev.nosurprise.config.RabbitNotificationConfig;
 import dev.nosurprise.config.RabbitPdfConfig;
 import dev.nosurprise.config.RabbitScenarioConfig;
 import dev.nosurprise.integration.support.AbstractIntegrationTest;
@@ -75,12 +74,10 @@ class RabbitScenarioChainIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    private AuthFixture auth;
     private MailpitClient mailpit;
 
     @BeforeEach
     void setUp() {
-        auth = new AuthFixture(api, jdbc, redis, objectMapper);
         mailpit = new MailpitClient(objectMapper);
         purgeQueues();
         resetOfferRate(AURORA_OFFER_ID, AURORA_INITIAL_RATE);
@@ -352,8 +349,6 @@ class RabbitScenarioChainIntegrationTest extends AbstractIntegrationTest {
                 RabbitScenarioConfig.NOTIFICATION_DLQ,
                 RabbitMailConfig.MAIL_SEND_Q,
                 RabbitMailConfig.MAIL_SEND_DLQ,
-                RabbitNotificationConfig.OFFER_RATE_CHANGED_Q,
-                RabbitNotificationConfig.OFFER_RATE_CHANGED_DLQ,
                 RabbitPdfConfig.EXPORT_PDF_Q,
                 RabbitPdfConfig.EXPORT_PDF_DLQ)) {
             rabbitAdmin.purgeQueue(queue, false);

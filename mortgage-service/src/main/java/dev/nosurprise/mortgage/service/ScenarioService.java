@@ -3,16 +3,26 @@ package dev.nosurprise.mortgage.service;
 import dev.nosurprise.mortgage.calculator.CalculationResult;
 import dev.nosurprise.mortgage.calculator.LoanParams;
 import dev.nosurprise.mortgage.calculator.MortgageCalculator;
+import dev.nosurprise.mortgage.calculator.PaymentType;
 import dev.nosurprise.mortgage.domain.CalculationDocument;
+import dev.nosurprise.mortgage.domain.OutboxEvent;
 import dev.nosurprise.mortgage.domain.ScenarioDocument;
 import dev.nosurprise.mortgage.repository.CalculationRepository;
 import dev.nosurprise.mortgage.repository.ScenarioRepository;
+import dev.nosurprise.mortgage.web.dto.CreateScenarioRequest;
+import dev.nosurprise.mortgage.web.dto.UpdateScenarioRequest;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -27,22 +37,25 @@ public class ScenarioService {
     private final CalculationRepository calculationRepository;
     private final MortgageCalculator calculator;
     private final OutboxService outboxService;
+    private final ObjectMapper objectMapper;
 
     public ScenarioService(ScenarioRepository scenarioRepository,
                            CalculationRepository calculationRepository,
                            MortgageCalculator calculator,
-                           OutboxService outboxService) {
+                           OutboxService outboxService,
+                           ObjectMapper objectMapper) {
         this.scenarioRepository = scenarioRepository;
         this.calculationRepository = calculationRepository;
         this.calculator = calculator;
         this.outboxService = outboxService;
+        this.objectMapper = objectMapper;
     }
 
     /**
      * Создаёт сценарий на базе расчёта.
      */
     @Transactional
-    public ScenarioDocument create(String userId, String calcId, dev.nosurprise.mortgage.web.dto.CreateScenarioRequest request) {
+    public ScenarioDocument create(String userId, String calcId, CreateScenarioRequest request) {
         CalculationDocument calc = calculationRepository.findByCalcIdAndUserId(calcId, userId)
                 .orElseThrow(() -> new CalcNotFoundException("calculation not found: " + calcId));
 
@@ -64,7 +77,7 @@ public class ScenarioService {
      * Обновляет сценарий и пересчитывает.
      */
     @Transactional
-    public ScenarioDocument update(String userId, String scenarioId, dev.nosurprise.mortgage.web.dto.UpdateScenarioRequest request) {
+    public ScenarioDocument update(String userId, String scenarioId, UpdateScenarioRequest request) {
         ScenarioDocument scenario = scenarioRepository.findByScenarioIdAndUserId(scenarioId, userId)
                 .orElseThrow(() -> new ScenarioNotFoundException("scenario not found: " + scenarioId));
 
@@ -91,11 +104,24 @@ public class ScenarioService {
         ScenarioDocument scenario = scenarioRepository.findByScenarioIdAndUserId(scenarioId, userId)
                 .orElseThrow(() -> new ScenarioNotFoundException("scenario not found: " + scenarioId));
         scenarioRepository.delete(scenario);
-        // TODO: опубликовать событие ScenarioDeleted в outbox
     }
 
     /**
-     * Список сценариев пользователя.
+     * Список сценариев пользователя с пагинацией.
+     */
+    public Page<ScenarioDocument> listByUser(String userId, Pageable pageable) {
+        return scenarioRepository.findByUserId(userId, pageable);
+    }
+
+    /**
+     * Получить сценарий по ID и пользователю.
+     */
+    public Optional<ScenarioDocument> getByIdAndUser(String scenarioId, String userId) {
+        return scenarioRepository.findByScenarioIdAndUserId(scenarioId, userId);
+    }
+
+    /**
+     * Список сценариев пользователя (без пагинации).
      */
     public List<ScenarioDocument> listByUser(String userId) {
         return scenarioRepository.findByUserId(userId);
@@ -105,9 +131,12 @@ public class ScenarioService {
      * Сравнение нескольких сценариев.
      */
     public List<ScenarioDocument> compare(String userId, List<String> scenarioIds) {
-        return scenarioRepository.findByUserIdAndCalcId(userId, scenarioIds.get(0))
-                .stream()
-                .filter(s -> scenarioIds.contains(s.getScenarioId()))
+        if (scenarioIds == null || scenarioIds.isEmpty()) {
+            return List.of();
+        }
+        return scenarioIds.stream()
+                .map(scenarioId -> scenarioRepository.findByScenarioIdAndUserId(scenarioId, userId))
+                .flatMap(Optional::stream)
                 .toList();
     }
 
@@ -117,21 +146,23 @@ public class ScenarioService {
     @Transactional
     public void recalculateForOfferRateChange(String calcId, BigDecimal oldRate, BigDecimal newRate) {
         List<ScenarioDocument> scenarios = scenarioRepository.findByCalcId(calcId);
-        for (ScenarioDocument scenario : scenarios) {
-            CalculationDocument calc = calculationRepository.findByCalcId(calcId)
-                    .orElseThrow(() -> new CalcNotFoundException("calculation not found: " + calcId));
+        if (scenarios.isEmpty()) {
+            return;
+        }
 
+        CalculationDocument calc = calculationRepository.findByCalcId(calcId)
+                .orElseThrow(() -> new CalcNotFoundException("calculation not found: " + calcId));
+
+        List<ScenarioDocument> toSave = new ArrayList<>(scenarios.size());
+        for (ScenarioDocument scenario : scenarios) {
             // Пересчитываем с новой ставкой (если сценарий не переопределил ставку)
             BigDecimal effectiveRate = scenario.getAnnualRate() != null ? scenario.getAnnualRate() : newRate;
-            LoanParams params = new dev.nosurprise.mortgage.calculator.LoanParams(
+            LoanParams params = new LoanParams(
                     calc.getAmount(), effectiveRate, calc.getYears(),
-                    dev.nosurprise.mortgage.calculator.PaymentType.valueOf(calc.getPaymentType()),
+                    PaymentType.valueOf(calc.getPaymentType()),
                     List.of()
             );
-            CalculationResult result = dev.nosurprise.mortgage.calculator.MortgageCalculator.calculate(params);
-
-            BigDecimal oldMonthly = scenario.getMonthlyPayment();
-            BigDecimal oldOverpayment = scenario.getTotalOverpayment();
+            CalculationResult result = MortgageCalculator.calculate(params);
 
             scenario.setMonthlyPayment(result.monthlyPayment());
             scenario.setTotalPayment(result.totalPayment());
@@ -139,17 +170,37 @@ public class ScenarioService {
             scenario.setTotalOverpayment(result.totalInterest());
             scenario.setUpdatedAt(Instant.now());
 
-            scenarioRepository.save(scenario);
-
             // Публикуем событие в outbox для notification-service
-            outboxService.save(new dev.nosurprise.mortgage.domain.OutboxEvent(
-                    UUID.randomUUID().toString(),
-                    "scenario.recalculated",
-                    buildScenarioRecalculatedPayload(scenario, calc.getCalcId(), oldRate, newRate,
-                            oldMonthly, result.monthlyPayment(), oldOverpayment, result.totalInterest()),
-                    1, Instant.now()
-            ));
+            try {
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("eventId", UUID.randomUUID().toString());
+                payload.put("occurredAt", Instant.now().toString());
+                payload.put("schemaVersion", 1);
+                payload.put("scenarioId", scenario.getScenarioId());
+                payload.put("calcId", calc.getCalcId());
+                payload.put("userId", scenario.getUserId());
+                payload.put("oldRate", oldRate);
+                payload.put("newRate", newRate);
+                payload.put("oldMonthlyPayment", scenario.getMonthlyPayment() != null ? scenario.getMonthlyPayment() : result.monthlyPayment());
+                payload.put("newMonthlyPayment", result.monthlyPayment());
+                payload.put("oldOverpayment", scenario.getTotalOverpayment() != null ? scenario.getTotalOverpayment() : result.totalInterest());
+                payload.put("newOverpayment", result.totalInterest());
+
+                outboxService.save(new OutboxEvent(
+                        UUID.randomUUID().toString(),
+                        "scenario.recalculated",
+                        objectMapper.writeValueAsString(payload),
+                        1,
+                        Instant.now()
+                ));
+            } catch (Exception ex) {
+                throw new IllegalStateException("Failed to build scenario.recalculated payload", ex);
+            }
+
+            toSave.add(scenario);
         }
+
+        scenarioRepository.saveAll(toSave);
     }
 
     private void recalculate(ScenarioDocument scenario, CalculationDocument calc) {
@@ -158,9 +209,9 @@ public class ScenarioService {
         int effectiveYears = scenario.getYears() != null ? scenario.getYears() : calc.getYears();
         String effectivePaymentType = scenario.getPaymentType() != null ? scenario.getPaymentType() : calc.getPaymentType();
 
-        dev.nosurprise.mortgage.calculator.LoanParams params = new dev.nosurprise.mortgage.calculator.LoanParams(
+        LoanParams params = new LoanParams(
                 effectiveAmount, effectiveRate, effectiveYears,
-                dev.nosurprise.mortgage.calculator.PaymentType.valueOf(effectivePaymentType),
+                PaymentType.valueOf(effectivePaymentType),
                 List.of()
         );
         CalculationResult result = calculator.calculate(params);
@@ -169,19 +220,5 @@ public class ScenarioService {
         scenario.setTotalPayment(result.totalPayment());
         scenario.setTotalInterest(result.totalInterest());
         scenario.setTotalOverpayment(result.totalInterest());
-    }
-
-    private String buildScenarioRecalculatedPayload(ScenarioDocument scenario, String calcId,
-                                                     BigDecimal oldRate, BigDecimal newRate,
-                                                     BigDecimal oldMonthly, BigDecimal newMonthly,
-                                                     BigDecimal oldOverpayment, BigDecimal newOverpayment) {
-        return String.format(
-                "{\"eventId\":\"%s\",\"occurredAt\":\"%s\",\"schemaVersion\":1," +
-                "\"scenarioId\":\"%s\",\"calcId\":\"%s\",\"userId\":\"%s\"," +
-                "\"oldRate\":%s,\"newRate\":%s,\"oldMonthlyPayment\":%s,\"newMonthlyPayment\":%s," +
-                "\"oldOverpayment\":%s,\"newOverpayment\":%s}",
-                UUID.randomUUID(), Instant.now(), scenario.getScenarioId(), calcId, scenario.getUserId(),
-                oldRate, newRate, oldMonthly, newMonthly, oldOverpayment, newOverpayment
-        );
     }
 }

@@ -144,7 +144,10 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
-  const from = (location.state as { from?: string } | null)?.from ?? '/scenarios';
+  const rawFrom = (location.state as { from?: string } | null)?.from;
+const from = typeof rawFrom === 'string' && rawFrom.startsWith('/') && !rawFrom.startsWith('//')
+  ? rawFrom
+  : '/scenarios';
   const oauthErrorCode = params.get('oauthError');
   const oauthError = oauthErrorCode ? (OAUTH_ERRORS[oauthErrorCode] ?? OAUTH_ERRORS.failed) : null;
 

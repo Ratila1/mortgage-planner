@@ -7,12 +7,12 @@ import dev.nosurprise.mortgage.web.dto.CreateScenarioRequest;
 import dev.nosurprise.mortgage.web.dto.ScenarioResponse;
 import dev.nosurprise.mortgage.web.dto.UpdateScenarioRequest;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,19 +40,16 @@ import java.util.List;
 public class ScenarioController {
 
     private final ScenarioService scenarioService;
-    private final dev.nosurprise.mortgage.repository.ScenarioRepository scenarioRepository;
 
-    public ScenarioController(ScenarioService scenarioService,
-                              dev.nosurprise.mortgage.repository.ScenarioRepository scenarioRepository) {
+    public ScenarioController(ScenarioService scenarioService) {
         this.scenarioService = scenarioService;
-        this.scenarioRepository = scenarioRepository;
     }
 
     @PostMapping("/{calcId}")
     public ResponseEntity<ScenarioResponse> createForCalc(
             @PathVariable String calcId,
             @AuthenticationPrincipal Jwt jwt,
-            @RequestBody CreateScenarioRequest request) {
+            @Valid @RequestBody CreateScenarioRequest request) {
         String userId = jwt.getSubject();
         ScenarioDocument doc = scenarioService.create(userId, calcId, request);
         return ResponseEntity.ok(toResponse(doc));
@@ -63,8 +60,7 @@ public class ScenarioController {
             @AuthenticationPrincipal Jwt jwt,
             @PageableDefault(size = 20) Pageable pageable) {
         String userId = jwt.getSubject();
-        List<ScenarioDocument> scenarios = scenarioRepository.findByUserId(userId);
-        return new PageImpl<>(scenarios.stream().map(this::toResponse).toList(), pageable, scenarios.size());
+        return scenarioService.listByUser(userId, pageable).map(this::toResponse);
     }
 
     @GetMapping("/{scenarioId}")
@@ -72,7 +68,7 @@ public class ScenarioController {
             @PathVariable String scenarioId,
             @AuthenticationPrincipal Jwt jwt) {
         String userId = jwt.getSubject();
-        ScenarioDocument doc = scenarioRepository.findByScenarioIdAndUserId(scenarioId, userId)
+        ScenarioDocument doc = scenarioService.getByIdAndUser(scenarioId, userId)
                 .orElseThrow(() -> new ScenarioNotFoundException("scenario not found: " + scenarioId));
         return ResponseEntity.ok(toResponse(doc));
     }
@@ -81,9 +77,9 @@ public class ScenarioController {
     public ResponseEntity<ScenarioResponse> update(
             @PathVariable String scenarioId,
             @AuthenticationPrincipal Jwt jwt,
-            @RequestBody UpdateScenarioRequest request) {
+            @Valid @RequestBody UpdateScenarioRequest request) {
         String userId = jwt.getSubject();
-        ScenarioDocument doc = scenarioService.update(jwt.getSubject(), scenarioId, request);
+        ScenarioDocument doc = scenarioService.update(userId, scenarioId, request);
         return ResponseEntity.ok(toResponse(doc));
     }
 

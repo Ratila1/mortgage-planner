@@ -1,7 +1,5 @@
 package dev.nosurprise.config;
 
-import dev.nosurprise.auth.service.JwtProperties;
-import dev.nosurprise.auth.web.OAuth2AuthenticationSuccessHandler;
 import dev.nosurprise.common.problem.ErrorCode;
 import dev.nosurprise.common.problem.ProblemJson;
 import jakarta.servlet.http.HttpServletRequest;
@@ -10,85 +8,71 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.access.AccessDeniedException;import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.core.env.Environment;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.config.Customizer;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
-import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.crypto.factory.PasswordEncoderFactories;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import tools.jackson.databind.ObjectMapper;
 
-import javax.crypto.SecretKey;
-import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
 /**
- * Безопасность (§7): stateless resource server (JWT, Nimbus, HS256, секрет из JWT_SECRET).
- * Публичные: /api/calc/**, /api/offers, /api/auth/**, /actuator/health/**;
- * /api/admin/** — ROLE_ADMIN; остальное (включая /actuator/prometheus) — аутентифицированные.
- * 401/403 — ProblemDetail (RFC 7807) с полем code, сериализуется Boot-овым ObjectMapper (§9).
- * OAuth2 login и logout-all — вне этапа, не реализуются. Никаких отключений
- * security и небезопасных fallback-конфигураций.
+ * Security of core (loan/mortgage/notification): stateless resource server validating the access
+ * token against Auth's JWKS (RS256, issuer/audience). Public: /api/calc/**, /api/offers,
+ * GET /api/loan-types, POST /api/loans/quote, /actuator/health/**; /api/admin/** — ROLE_ADMIN;
+ * anything else is authenticated. /api/internal/** stays behind X-Service-Token for the SMS service.
+ * 401/403 are ProblemDetail with a code.
  */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
-    @Value("${app.metrics.username:prometheus}")
-    private String metricsUsername;
-
-    @Value("${app.metrics.password:prometheus}")
-    private String metricsPassword;
-
+    /** RS256 decoder bound to Auth's JWKS; issuer and audience are validated on every token. */
     @Bean
-    PasswordEncoder passwordEncoder() {
-        return PasswordEncoderFactories.createDelegatingPasswordEncoder();
-    }
-
-    @Bean
-    UserDetailsService metricsUserDetailsService(PasswordEncoder encoder) {
-        if (metricsPassword == null || metricsPassword.isBlank()) {
-            return new InMemoryUserDetailsManager();
-        }
-        UserDetails user = User.withUsername(metricsUsername)
-                .password(encoder.encode(metricsPassword))
-                .roles("METRICS")
+    JwtDecoder jwtDecoder(@Value("${spring.security.oauth2.resourceserver.jwt.jwk-set-uri}") String jwkSetUri,
+                          @Value("${app.jwt.issuer}") String issuer,
+                          @Value("${app.jwt.audience}") String audience) {
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwkSetUri)
+                .jwsAlgorithm(SignatureAlgorithm.RS256)
                 .build();
-        return new InMemoryUserDetailsManager(user);
+        OAuth2TokenValidator<Jwt> issuerValidator = JwtValidators.createDefaultWithIssuer(issuer);
+        OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getAudience() != null
+                && jwt.getAudience().contains(audience)
+                ? OAuth2TokenValidatorResult.success()
+                : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token",
+                        "required audience is missing", null));
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(List.of(issuerValidator, audienceValidator)));
+        return decoder;
     }
 
-    /** HS256-декодер Nimbus: тот же секрет, что и TokenService при генерации (§7). */
-    @Bean
-    JwtDecoder jwtDecoder(JwtProperties properties) {
-        SecretKey key = new SecretKeySpec(
-                properties.secret().getBytes(StandardCharsets.UTF_8), "HmacSHA256");
-        return NimbusJwtDecoder.withSecretKey(key).build();
-    }
-
+    /** Metrics: basic auth when credentials are configured, otherwise deny all. Health stays public. */
     @Bean
     @Order(1)
-    SecurityFilterChain metricsFilterChain(HttpSecurity http, PasswordEncoder passwordEncoder, ObjectMapper objectMapper,
+    SecurityFilterChain metricsFilterChain(HttpSecurity http, ObjectMapper objectMapper,
                                            @Value("${app.metrics.user:}") String metricsUser,
                                            @Value("${app.metrics.password:}") String metricsPassword) throws Exception {
         HttpSecurity chain = http
@@ -96,14 +80,13 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
         if (metricsUser.isBlank() || metricsPassword.isBlank()) {
-            // Креды не заданы → метрики закрыты совсем (дефолт). Health остаётся публичным (основная цепочка).
             chain.authorizeHttpRequests(auth -> auth.anyRequest().denyAll())
                     .exceptionHandling(ex -> ex.authenticationEntryPoint(new ProblemEntryPoint(objectMapper)));
             return chain.build();
         }
-        // Basic только для метрик: in-memory пользователь из env (METRICS_USER / METRICS_PASSWORD).
         UserDetails metrics = User.withUsername(metricsUser)
-                .password(passwordEncoder.encode(metricsPassword))
+                .password(org.springframework.security.crypto.factory.PasswordEncoderFactories
+                        .createDelegatingPasswordEncoder().encode(metricsPassword))
                 .roles("METRICS")
                 .build();
         chain
@@ -120,57 +103,36 @@ public class SecurityConfig {
                                             @Value("${app.service.token:}") String serviceToken) throws Exception {
         ProblemEntryPoint entryPoint = new ProblemEntryPoint(objectMapper);
         http
-            .securityMatcher("/api/internal/**")
-            .csrf(csrf -> csrf.disable())
-            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(auth -> auth.anyRequest().hasAuthority("ROLE_SERVICE"))
-            .addFilterBefore(new ServiceTokenFilter(serviceToken, entryPoint),
-                    org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class)
-            .exceptionHandling(ex -> ex.authenticationEntryPoint(entryPoint));
+                .securityMatcher("/api/internal/**")
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth.anyRequest().hasAuthority("ROLE_SERVICE"))
+                .addFilterBefore(new ServiceTokenFilter(serviceToken, entryPoint),
+                        org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class)
+                .exceptionHandling(ex -> ex.authenticationEntryPoint(entryPoint));
         return http.build();
     }
 
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http, Environment env,
-                                    ObjectProvider<OAuth2AuthenticationSuccessHandler> successHandlerProvider,
-                                    ObjectMapper objectMapper) throws Exception {
+    SecurityFilterChain filterChain(HttpSecurity http, ObjectMapper objectMapper) throws Exception {
         http
-            .csrf(csrf -> csrf.disable())
-            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
-            .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/calc/**", "/api/offers", "/api/auth/**").permitAll()
-                // типы займов и калькулятор публичны (MICROLOANS.md §4.6)
-                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/loan-types").permitAll()
-                .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/loans/quote").permitAll()
-                .requestMatchers("/actuator/health/**").permitAll()
-                .requestMatchers("/oauth2/authorization/**", "/login/oauth2/**").permitAll()
-                .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                .anyRequest().authenticated())
-            .httpBasic(Customizer.withDefaults());
-
-        // OAuth2 login включается только профилем oauth (application-oauth.yml).
-        if (java.util.Arrays.asList(env.getActiveProfiles()).contains("oauth")) {
-            OAuth2AuthenticationSuccessHandler handler = successHandlerProvider.getIfAvailable();
-            if (handler != null) {
-                http.oauth2Login(oauth2 -> oauth2
-                        .successHandler(handler)
-                        // Отказ пользователя или ошибка провайдера — назад на страницу входа фронта.
-                        .failureHandler((request, response, ex) ->
-                                response.sendRedirect("/login?oauthError=failed")));
-            } else {
-                http.oauth2Login(Customizer.withDefaults());
-            }
-        }
-
-        http
-            .oauth2ResourceServer(oauth2 -> oauth2
-                // невалидный JWT — не «отсутствие аутентификации», отдельный failure-handler ресурсного сервера
-                .authenticationEntryPoint(new ProblemEntryPoint(objectMapper))
-                .accessDeniedHandler(new ProblemAccessDeniedHandler(objectMapper))
-                .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
-            .exceptionHandling(ex -> ex
-                .authenticationEntryPoint(new ProblemEntryPoint(objectMapper))
-                .accessDeniedHandler(new ProblemAccessDeniedHandler(objectMapper)));
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/api/calc/**", "/api/offers").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/loan-types").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/loans/quote").permitAll()
+                        .requestMatchers("/actuator/health/**").permitAll()
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .anyRequest().authenticated())
+                .addFilterAfter(new GatewayIdentityFilter(objectMapper), BearerTokenAuthenticationFilter.class)
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .authenticationEntryPoint(new ProblemEntryPoint(objectMapper))
+                        .accessDeniedHandler(new ProblemAccessDeniedHandler(objectMapper))
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint(new ProblemEntryPoint(objectMapper))
+                        .accessDeniedHandler(new ProblemAccessDeniedHandler(objectMapper)));
         return http.build();
     }
 
@@ -184,7 +146,6 @@ public class SecurityConfig {
         return converter;
     }
 
-    /** 401: нет/невалидный JWT — ProblemDetail code=UNAUTHORIZED. */
     static final class ProblemEntryPoint implements AuthenticationEntryPoint {
 
         private final ObjectMapper objectMapper;
@@ -196,12 +157,12 @@ public class SecurityConfig {
         @Override
         public void commence(HttpServletRequest request, HttpServletResponse response,
                              AuthenticationException ex) throws IOException {
-            writeProblem(objectMapper, response, HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED,
-                    "authentication required: missing or invalid access token");
+            ProblemJson.write(objectMapper, response, HttpStatus.UNAUTHORIZED,
+                    "authentication required: missing or invalid access token",
+                    Map.of("code", ErrorCode.UNAUTHORIZED.name()));
         }
     }
 
-    /** 403: аутентифицирован, но нет роли (например, не ADMIN на /api/admin/**). */
     static final class ProblemAccessDeniedHandler implements AccessDeniedHandler {
 
         private final ObjectMapper objectMapper;
@@ -213,14 +174,8 @@ public class SecurityConfig {
         @Override
         public void handle(HttpServletRequest request, HttpServletResponse response,
                            AccessDeniedException ex) throws IOException {
-            writeProblem(objectMapper, response, HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN,
-                    "insufficient permissions for this resource");
+            ProblemJson.write(objectMapper, response, HttpStatus.FORBIDDEN,
+                    "insufficient permissions for this resource", Map.of("code", ErrorCode.FORBIDDEN.name()));
         }
-    }
-
-    /** ProblemDetail сериализуется Jackson'ом через ProblemJson — без конкатенации (§9). */
-    private static void writeProblem(ObjectMapper objectMapper, HttpServletResponse response, HttpStatus status,
-                                     ErrorCode code, String detail) throws IOException {
-        ProblemJson.write(objectMapper, response, status, detail, Map.of("code", code.name()));
     }
 }

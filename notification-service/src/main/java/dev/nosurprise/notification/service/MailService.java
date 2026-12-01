@@ -1,15 +1,18 @@
 package dev.nosurprise.notification.service;
 
 import dev.nosurprise.common.event.MailRequested;
+import dev.nosurprise.common.exception.ApplicationException;
 import dev.nosurprise.notification.domain.MailTemplate;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -30,7 +33,7 @@ public class MailService {
 
     public MailService(JavaMailSender mailSender,
                        NotificationService notificationService,
-                       @org.springframework.beans.factory.annotation.Value("${spring.mail.username:}") String fromAddress) {
+                       @Value("${spring.mail.username:}") String fromAddress) {
         this.mailSender = mailSender;
         this.notificationService = notificationService;
         this.fromAddress = fromAddress;
@@ -40,7 +43,6 @@ public class MailService {
      * Отправляет письмо на основе события MailRequested.
      * Поддерживает подстановку плейсхолдеров {{key}} в subject/body из data события.
      */
-    @org.springframework.transaction.annotation.Transactional
     public void send(MailRequested event) {
         // MailRequested содержит готовый subject/body — просто отправляем
         sendSimple(event.to(), event.subject(), event.body());
@@ -51,13 +53,10 @@ public class MailService {
      * Плейсхолдеры {{key}} заменяются на значения из data.
      */
     public void sendFromTemplate(String to, String templateCode, String locale,
-                                 java.util.Map<String, String> data) {
-        Optional<MailTemplate> templateOpt = notificationService.getTemplate(templateCode, locale);
-        if (templateOpt.isEmpty()) {
-            log.warn("Mail template not found: code={}, locale={}", templateCode, locale);
-            return;
-        }
-        MailTemplate template = templateOpt.get();
+                                 Map<String, String> data) {
+        MailTemplate template = notificationService.getTemplate(templateCode, locale)
+                .orElseThrow(() -> new MailTemplateNotFoundException(
+                        "Mail template not found: code=" + templateCode + ", locale=" + locale));
 
         String subject = replacePlaceholders(template.getSubject(), data);
         String body = replacePlaceholders(template.getBodyTemplate(), data);
@@ -74,14 +73,14 @@ public class MailService {
             helper.setSubject(subject);
             helper.setText(body, false); // plain text
             mailSender.send(message);
-            log.info("Email sent to {} with subject: {}", to, subject);
-        } catch (MessagingException ex) {
+            log.info("Email sent to {}", to);
+        } catch (Exception ex) {
             log.error("Failed to send email to {}: {}", to, ex.getMessage(), ex);
             throw new MailSendException("Failed to send email to " + to, ex);
         }
     }
 
-    private static String replacePlaceholders(String text, java.util.Map<String, String> data) {
+    private static String replacePlaceholders(String text, Map<String, String> data) {
         if (text == null || data == null || data.isEmpty()) {
             return text;
         }
@@ -90,6 +89,9 @@ public class MailService {
         while (matcher.find()) {
             String key = matcher.group(1);
             String replacement = data.getOrDefault(key, "");
+            if (replacement == null) {
+                replacement = "";
+            }
             matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
         }
         matcher.appendTail(sb);
@@ -97,9 +99,3 @@ public class MailService {
     }
 }
 
-/** Исключение при ошибке отправки email. */
-class MailSendException extends RuntimeException {
-    MailSendException(String message, Throwable cause) {
-        super(message, cause);
-    }
-}

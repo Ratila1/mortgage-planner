@@ -10,6 +10,4 @@ import java.util.UUID;
 public interface MailTemplateRepository extends JpaRepository<MailTemplate, UUID> {
 
     Optional<MailTemplate> findByCodeAndLocale(String code, String locale);
-
-    Optional<MailTemplate> findByCode(String code);
 }

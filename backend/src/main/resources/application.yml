@@ -1,15 +1,15 @@
 spring:
   application:
-    name: nosurprise
+    name: core
   threads:
     virtual:
       enabled: true
   datasource:
-    url: ${POSTGRES_URL:jdbc:postgresql://localhost:5432/nosurprise}
+    url: ${POSTGRES_URL:jdbc:postgresql://localhost:5432/nosurprise_core}
     username: ${POSTGRES_USER:nosurprise}
-    password: ${POSTGRES_PASSWORD:nosurprise}
+    password: ${POSTGRES_PASSWORD:}
   flyway:
-    # Сид из профиля seed (db/seed, repeatable): без профиля он «пропал» локально — это не ошибка валидации.
+    # Seed from the seed profile (db/seed, repeatable): without the profile its absence is not an error.
     ignore-migration-patterns: "*:future,repeatable:missing"
   jpa:
     open-in-view: false
@@ -18,79 +18,67 @@ spring:
   mongodb:
     uri: ${MONGODB_URI:mongodb://localhost:27017/nosurprise}
     representation:
-      uuid: standard   # Boot 4.1: было spring.mongodb.uuid-representation / spring.data.mongodb.uuid-representation (deprecated level=error) — оба игнорируются
+      uuid: standard
   data:
     mongodb:
       representation:
-        big-decimal: decimal128   # деньги в Mongo — Decimal128, не строка (§6.2)
+        big-decimal: decimal128   # money in Mongo is Decimal128, not a string (§6.2)
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
-      password: ${REDIS_PASSWORD:}   # локальный Redis без пароля — пусто; в compose задаётся env
+      password: ${REDIS_PASSWORD:}
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:guest}
-    password: ${RABBITMQ_PASSWORD:guest}
-    publisher-confirm-type: correlated   # К4: издатель дожидается подтверждения доставки брокером
-    publisher-returns: true          # К4: неразместимое сообщение возвращается (ReturnedMessage)
+    password: ${RABBITMQ_PASSWORD:}
+    publisher-confirm-type: correlated
+    publisher-returns: true
     template:
-      mandatory: true                # К4: mandatory — без соответствующей очереди → return
+      mandatory: true
     listener:
       simple:
-        default-requeue-rejected: false   # исчерпание retry → reject → DLX → DLQ (§8)
+        default-requeue-rejected: false
         retry:
           enabled: true
-          max-retries: 2                  # 3 попытки всего: 1 + 2 retry
-          initial-interval: 1s             # паузы 1с, 2с, 4с (§8)
+          max-retries: 2
+          initial-interval: 1s
           multiplier: 2
           max-interval: 4s
-  servlet:
-    multipart:
-      max-file-size: 5MB      # фото паспорта (MICROLOANS.md §3.11); nginx пропускает до 6m
-      max-request-size: 6MB
   mail:
-    host: ${MAIL_HOST:localhost}           # локально Mailpit :1025
+    host: ${MAIL_HOST:localhost}           # Mailpit :1025 locally
     port: ${MAIL_PORT:1025}
-    username: ${MAIL_USERNAME:}            # секреты только через env, в репозиторий не коммитить
+    username: ${MAIL_USERNAME:}
     password: ${MAIL_PASSWORD:}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWKS_URI:http://auth-service:8081/api/auth/.well-known/jwks.json}
 
 server:
-  forward-headers-strategy: framework   # https-ссылки за nginx/Cloudflare
-  tomcat:
-    # При 413 (файл > max-file-size) Tomcat дочитывает остаток тела, чтобы клиент получил
-    # ответ, а не обрыв соединения. Дефолт 2MB меньше нашего лимита запроса (6MB).
-    max-swallow-size: 8MB
+  forward-headers-strategy: framework   # https links behind nginx/Cloudflare
 
 app:
   base-url: ${APP_BASE_URL:http://localhost:8080}
   mail:
     from: ${APP_MAIL_FROM:noreply@nosurprise.dev}
+  jwt:
+    issuer: ${JWT_ISSUER:nosurprise-auth}
+    audience: ${JWT_AUDIENCE:nosurprise-api}
   ratelimit:
     calc:
-      anonymous-per-minute: 30      # аноним: 30 запросов/мин на IP (§6.3)
-      authenticated-per-minute: 120 # пользователь: 120 запросов/мин (§6.3)
+      anonymous-per-minute: 30      # anonymous: 30 requests/min per IP (§6.3)
+      authenticated-per-minute: 120 # user: 120 requests/min (§6.3)
       window: 60s
-    auth:
-      login-per-minute: 10          # защита от перебора паролей: по IP (§7)
-      link-consume-per-minute: 10   # защита от спама обменом ссылок: по IP (§7)
-      register-per-minute: 5        # защита от массовых регистраций и потока писем: по IP
-      link-request-per-minute: 5    # защита от почтовой бомбардировки чужих адресов: по IP
-      refresh-per-minute: 30        # защита от спама/абьюза ротации refresh: по IP
-      logout-per-minute: 30         # защита от спама logout: по IP
-      window: 60s
-  jwt:
-    secret: ${JWT_SECRET:}   # секрет только из env, без dev-дефолта (§7); fail-fast в JwtProperties
-    access-ttl: 15m
-    refresh-ttl: 30d
   outbox:                       # transactional outbox (MICROLOANS.md §4.8)
     poll-interval: 1s
     batch-size: 100
     max-attempts: 10
-    retention: 7d               # отправленные события
-    processed-retention: 30d    # отметки processed_events
-  loan:                         # микрозаймы (MICROLOANS.md)
-    offer-ttl-business-days: 5  # срок подписания одобренного предложения, пн–пт
+    retention: 7d               # published events
+    processed-retention: 30d    # processed_events marks
+  loan:                         # micro loans (MICROLOANS.md)
+    offer-ttl-business-days: 5  # signing window for an approved offer, Mon–Fri
     business-zone: Europe/Minsk
     debt-load-warning-percent: 50
     state-metrics:
@@ -98,14 +86,27 @@ app:
       report-dir: "${LOAN_STATE_METRICS_REPORT_DIR:${java.io.tmpdir}/nosurprise-reports}"
     credit-history-reconcile-delay: 15m
   kyc:
-    max-file-size: 5MB
-    retention: 7d               # хранение фото после отказа, отмены или истечения
+    retention: 7d               # photo retention after rejection, cancellation or expiry
   metrics:
-    user: ${METRICS_USER:}         # пусто = /actuator/prometheus закрыт совсем (§7)
-    password: ${METRICS_PASSWORD:} # задать, если Prometheus скрейпит с basic-авторизацией
+    user: ${METRICS_USER:}         # empty = /actuator/prometheus denied completely (§7)
+    password: ${METRICS_PASSWORD:}
   service:
     # No placeholder: an unset token makes /api/internal/** fail closed.
     token: ${SERVICE_TOKEN:}
+  user-client:
+    base-url: ${USER_SERVICE_URL:http://user-service:8082}
+    service-token: ${SERVICE_TOKEN:}
+    caller-service: core
+    connect-timeout: 500ms
+    response-timeout: 2s
+    kyc-timeout: 10s
+    max-in-memory-size-bytes: 6291456   # 6 MB: KYC photos are up to 5 MB
+    retry: 2
+    circuit-breaker:
+      failure-rate-threshold: 50
+      sliding-window-size: 20
+      wait-duration-in-open-state: 10s
+      permitted-number-of-calls-in-half-open-state: 3
   sms-client:
     base-url: ${SMS_CLIENT_BASE_URL:http://localhost:8091}
     service-jwt-secret: ${SMS_CLIENT_SERVICE_JWT_SECRET:${JWT_SECRET:}}

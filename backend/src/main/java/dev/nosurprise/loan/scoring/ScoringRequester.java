@@ -1,7 +1,7 @@
 package dev.nosurprise.loan.scoring;
 
 import dev.nosurprise.common.outbox.OutboxPublisher;
-import dev.nosurprise.customer.ProfileView;
+import dev.nosurprise.common.profile.ProfileView;
 import dev.nosurprise.loan.LoanProperties;
 import dev.nosurprise.loan.application.LoanApplication;
 import dev.nosurprise.loan.application.LoanApplicationRepository;

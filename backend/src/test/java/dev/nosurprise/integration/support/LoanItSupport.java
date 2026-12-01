@@ -4,16 +4,14 @@ import dev.nosurprise.loan.application.LoanApplication;
 import dev.nosurprise.loan.application.LoanApplicationRepository;
 import dev.nosurprise.loan.scoring.ScoringCompleted;
 import dev.nosurprise.loan.scoring.ScoringResultService;
+import dev.nosurprise.common.profile.ProfileData;
+import dev.nosurprise.common.profile.Sex;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.core.io.ByteArrayResource;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.MultipartBodyBuilder;
-import org.springframework.web.client.RestClient;
 import dev.nosurprise.smsclient.SmsClient;
 import dev.nosurprise.smsclient.dto.SmsResponse;
 import dev.nosurprise.smsclient.dto.VerifyResponse;
@@ -21,9 +19,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -38,7 +36,8 @@ import static org.awaitility.Awaitility.await;
 /**
  * Общие шаги integration-тестов микрозаймов: клиент с профилем, подтверждённым телефоном и паспортом,
  * подача, решения админа, ожидание асинхронных шагов (outbox → RabbitMQ → consumer-ы).
- * SMS-код выдаётся через mock SmsClient (бекенд в тестах не звонит в sms-сервис).
+ * Account data lives in the in-memory User service ({@link TestUserClient}) because profile, phone
+ * verification and KYC moved there; SMS is still issued through a mocked SmsClient.
  */
 public abstract class LoanItSupport extends AbstractIntegrationTest {
 
@@ -105,36 +104,22 @@ public abstract class LoanItSupport extends AbstractIntegrationTest {
         return code;
     }
 
-    protected AuthFixture auth;
-
-    @BeforeEach
-    void loanSupportSetUp() {
-        auth = new AuthFixture(api, jdbc, redis, objectMapper);
-    }
-
     /** Клиент: зарегистрирован, профиль заполнен, телефон подтверждён, паспорт загружен. */
     protected Client readyClient(String prefix) {
         AuthFixture.Account account = auth.registerAndVerify(prefix, PASSWORD);
         String phone = "+37529" + String.format("%07d", Math.abs(account.id().hashCode()) % 10_000_000);
         Client client = new Client(account, phone);
-        assertThat(api.putJson("/api/me/profile", profileJson(phone, "2000.00"), client.token()).getStatusCode())
-                .isEqualTo(HttpStatus.OK);
-        verifyPhone(client);
-        assertThat(uploadPassport(client.token(), PNG).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        testUsers.saveProfile(client.id(), profileData(phone, "2000.00"));
+        testUsers.markPhoneVerified(client.id());
+        testUsers.uploadPassport(client.id(), PNG);
         return client;
     }
 
     protected void verifyPhone(Client client) {
-        clearSmsCooldown(client);
-        assertThat(api.postEmpty("/api/me/phone/verification", client.token()).getStatusCode())
-                .isEqualTo(HttpStatus.ACCEPTED);
-        String code = lastCode(client.phone());
-        assertThat(api.postJson("/api/me/phone/verification/confirm", "{\"code\":\"" + code + "\"}", client.token())
-                .getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        testUsers.markPhoneVerified(client.id());
     }
 
-    /** Пауза 60 с между SMS — бизнес-правило §4.4; в тестах её снимаем, чтобы не ждать.
-     * Теперь два независимых ключа: на подтверждение телефона и на код подписи договора. */
+    /** Пауза 60 с между SMS — бизнес-правило §4.4; в тестах её снимаем, чтобы не ждать. */
     protected void clearSmsCooldown(Client client) {
         redis.delete("phone-otp-cooldown:" + client.id());
         redis.delete("sign-otp:cooldown:" + client.id());
@@ -142,6 +127,11 @@ public abstract class LoanItSupport extends AbstractIntegrationTest {
 
     protected String adminToken() {
         return auth.loginExisting(ADMIN_EMAIL, ADMIN_PASSWORD).accessToken();
+    }
+
+    protected static ProfileData profileData(String phone, String income) {
+        return new ProfileData("Иванов", "Иван", "Иванович", phone, new BigDecimal(income),
+                LocalDate.of(1990, 5, 10), Sex.MALE, "BY", "Минск");
     }
 
     protected static String profileJson(String phone, String income) {
@@ -215,23 +205,6 @@ public abstract class LoanItSupport extends AbstractIntegrationTest {
         await().atMost(ASYNC).until(() -> "ACTIVE".equals(getApplication(client, applicationId)
                 .get("status").asString()));
         return getApplication(client, applicationId);
-    }
-
-    protected ResponseEntity<String> uploadPassport(String token, byte[] content) {
-        MultipartBodyBuilder body = new MultipartBodyBuilder();
-        body.part("file", new ByteArrayResource(content) {
-            @Override
-            public String getFilename() {
-                return "passport.png";
-            }
-        }).contentType(MediaType.IMAGE_PNG);
-        return RestClient.create("http://localhost:" + port).post()
-                .uri("/api/me/kyc/passport")
-                .headers(headers -> headers.setBearerAuth(token))
-                .contentType(MediaType.MULTIPART_FORM_DATA)
-                .body(body.build())
-                .exchange((request, response) -> ResponseEntity.status(response.getStatusCode())
-                        .body(new String(response.getBody().readAllBytes(), StandardCharsets.UTF_8)));
     }
 
     protected org.bson.Document creditHistory(String applicationId) {

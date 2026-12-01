@@ -1,7 +1,12 @@
 package dev.nosurprise.mortgage.service;
 
 import dev.nosurprise.mortgage.domain.OfferDocument;
+import dev.nosurprise.mortgage.domain.OutboxEvent;
 import dev.nosurprise.mortgage.repository.OfferRepository;
+import dev.nosurprise.mortgage.web.dto.CreateOfferRequest;
+import dev.nosurprise.mortgage.web.dto.UpdateOfferRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,19 +33,38 @@ public class OfferService {
         this.outboxService = outboxService;
     }
 
+    /**
+     * Публикует событие изменения ставки оффера в outbox.
+     */
+    public void publishOfferRateChanged(String offerId, BigDecimal oldRate, BigDecimal newRate) {
+        outboxService.save(new OutboxEvent(
+                UUID.randomUUID().toString(),
+                "offer.rate.changed",
+                buildOfferRateChangedPayload(offerId, oldRate, newRate),
+                1,
+                Instant.now()
+        ));
+    }
+
+    private String buildOfferRateChangedPayload(String offerId, BigDecimal oldRate, BigDecimal newRate) {
+        return """
+                {"eventId":"%s","occurredAt":"%s","schemaVersion":1,"offerId":"%s","oldRate":%s,"newRate":%s}
+                """.formatted(UUID.randomUUID(), Instant.now(), offerId, oldRate, newRate);
+    }
+
     /** Список активных офферов (публичный). */
     public List<OfferDocument> getActiveOffers() {
         return repository.findByActiveTrue();
     }
 
     /** Админ: список всех офферов с пагинацией. */
-    public org.springframework.data.domain.Page<dev.nosurprise.mortgage.domain.OfferDocument> getAllOffers(org.springframework.data.domain.Pageable pageable) {
+    public Page<OfferDocument> getAllOffers(Pageable pageable) {
         return repository.findAll(pageable);
     }
 
     /** Админ: создание оффера. */
     @Transactional
-    public OfferDocument create(dev.nosurprise.mortgage.web.dto.CreateOfferRequest request) {
+    public OfferDocument create(CreateOfferRequest request) {
         String offerId = UUID.randomUUID().toString();
         OfferDocument offer = new OfferDocument(
                 offerId, request.bankName(), request.productName(),
@@ -52,7 +76,7 @@ public class OfferService {
 
     /** Админ: обновление оффера. */
     @Transactional
-    public OfferDocument update(String offerId, dev.nosurprise.mortgage.web.dto.UpdateOfferRequest request) {
+    public OfferDocument update(String offerId, UpdateOfferRequest request) {
         OfferDocument offer = repository.findByOfferId(offerId)
                 .orElseThrow(() -> new OfferNotFoundException("offer not found: " + offerId));
 
@@ -74,10 +98,8 @@ public class OfferService {
 
         BigDecimal newRate = saved.getBaseRate().add(saved.getMargin());
         if (oldRate.compareTo(newRate) != 0) {
-            // Публикуем событие изменения ставки
-            saveOutboxOfferRateChanged(saved.getOfferId(), oldRate, newRate);
-            // Пересчитываем сценарии, использующие этот оффер (если есть связь)
-            // TODO: привязать офферы к сценариям/расчётам
+            // Публикуем событие изменения ставки в outbox
+            publishOfferRateChanged(saved.getOfferId(), oldRate, newRate);
         }
         return saved;
     }
@@ -86,9 +108,5 @@ public class OfferService {
     @Transactional
     public void delete(String offerId) {
         repository.deleteById(offerId);
-    }
-
-    private void saveOutboxOfferRateChanged(String offerId, BigDecimal oldRate, BigDecimal newRate) {
-        // TODO: реализовать через OutboxService
     }
 }

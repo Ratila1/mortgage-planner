@@ -10,8 +10,14 @@ spring:
     virtual:
       enabled: true
   data:
+    web:
+      pageable:
+        max-page-size: 100
+  data:
     mongodb:
       uri: ${MONGODB_URI:mongodb://localhost:27017/nosurprise_pdf}
+      gridfs:
+        bucket: ${app.pdf.gridfs-bucket:pdfs}
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
@@ -42,6 +48,11 @@ app:
     jwk-set-uri: ${AUTH_JWKS_URI:}
     issuer: ${AUTH_ISSUER:}
     audience: ${AUTH_AUDIENCE:mortgage-planner}
+
+logging:
+  structured:
+    format:
+      console: ecs
 
 springdoc:
   api-docs:
