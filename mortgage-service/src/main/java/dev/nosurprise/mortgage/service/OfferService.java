@@ -1,6 +1,7 @@
 package dev.nosurprise.mortgage.service;
 
 import dev.nosurprise.mortgage.domain.OfferDocument;
+import dev.nosurprise.mortgage.domain.OutboxEvent;
 import dev.nosurprise.mortgage.repository.OfferRepository;
 import dev.nosurprise.mortgage.web.dto.CreateOfferRequest;
 import dev.nosurprise.mortgage.web.dto.UpdateOfferRequest;
@@ -36,13 +37,13 @@ public class OfferService {
      * Публикует событие изменения ставки оффера в outbox.
      */
     public void publishOfferRateChanged(String offerId, BigDecimal oldRate, BigDecimal newRate) {
-        outboxService.save(
+        outboxService.save(new OutboxEvent(
                 UUID.randomUUID().toString(),
                 "offer.rate.changed",
                 buildOfferRateChangedPayload(offerId, oldRate, newRate),
                 1,
                 Instant.now()
-        );
+        ));
     }
 
     private String buildOfferRateChangedPayload(String offerId, BigDecimal oldRate, BigDecimal newRate) {

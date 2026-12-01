@@ -11,7 +11,7 @@ import dev.nosurprise.mortgage.repository.CalculationRepository;
 import dev.nosurprise.mortgage.repository.ScenarioRepository;
 import dev.nosurprise.mortgage.web.dto.CreateScenarioRequest;
 import dev.nosurprise.mortgage.web.dto.UpdateScenarioRequest;
-import tools.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;

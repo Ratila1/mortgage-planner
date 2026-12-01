@@ -74,7 +74,7 @@ public class MailService {
             helper.setText(body, false); // plain text
             mailSender.send(message);
             log.info("Email sent to {}", to);
-        } catch (MessagingException ex) {
+        } catch (Exception ex) {
             log.error("Failed to send email to {}: {}", to, ex.getMessage(), ex);
             throw new MailSendException("Failed to send email to " + to, ex);
         }

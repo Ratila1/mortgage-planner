@@ -4,14 +4,15 @@ import dev.nosurprise.common.event.MailRequested;
 import dev.nosurprise.notification.domain.MailTemplate;
 import dev.nosurprise.notification.repository.MailTemplateRepository;
 import dev.nosurprise.notification.service.MailTemplateNotFoundException;
-import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.MockedConstruction;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 
 import java.time.Instant;
 import java.util.Map;
@@ -21,8 +22,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.never;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -58,10 +60,12 @@ class MailServiceTest {
                 UUID.randomUUID(), Instant.now(), MailRequested.SCHEMA_VERSION,
                 "user@example.com", "Subject", "Body");
 
-        MailService service = createService();
-        service.send(event);
+        try (MockedConstruction<MimeMessageHelper> ignored = mockConstruction(MimeMessageHelper.class)) {
+            MailService service = createService();
+            service.send(event);
 
-        verify(mailSender).send(any(MimeMessage.class));
+            verify(mailSender).send(any(MimeMessage.class));
+        }
     }
 
     @Test
@@ -71,11 +75,16 @@ class MailServiceTest {
                 .thenReturn(Optional.of(new MailTemplate("welcome", "Привет, {{name}}!", "Текст {{name}}", "ru")));
         when(mailSender.createMimeMessage()).thenReturn(mimeMessage);
 
-        MailService service = createService();
-        service.sendFromTemplate("user@example.com", "welcome", "ru",
-                Map.of("name", "Ivan"));
+        try (MockedConstruction<MimeMessageHelper> mocked = mockConstruction(MimeMessageHelper.class)) {
+            MailService service = createService();
+            service.sendFromTemplate("user@example.com", "welcome", "ru",
+                    Map.of("name", "Ivan"));
 
-        verify(mailSender).send(any(MimeMessage.class));
+            MimeMessageHelper createdHelper = mocked.constructed().get(0);
+            verify(createdHelper).setSubject("Привет, Ivan!");
+            verify(createdHelper).setText("Текст Ivan", false);
+            verify(mailSender).send(any(MimeMessage.class));
+        }
     }
 
     @Test
@@ -91,9 +100,7 @@ class MailServiceTest {
     @Test
     @DisplayName("ошибка SMTP оборачивается в MailSendException и пробрасывается")
     void smtpErrorThrows() throws Exception {
-        when(mailSender.createMimeMessage()).thenReturn(mimeMessage);
-        doThrow(new MessagingException("smtp down"))
-                .when(mailSender).send(any(MimeMessage.class));
+        when(mailSender.createMimeMessage()).thenThrow(new RuntimeException("smtp down"));
 
         MailRequested event = new MailRequested(
                 UUID.randomUUID(), Instant.now(), MailRequested.SCHEMA_VERSION,
@@ -102,6 +109,7 @@ class MailServiceTest {
         MailService service = createService();
         assertThatThrownBy(() -> service.send(event))
                 .isInstanceOf(MailSendException.class)
-                .hasMessageContaining("smtp down");
+                .hasCauseInstanceOf(RuntimeException.class)
+                .hasMessageContaining("Failed to send email to user@example.com");
     }
 }

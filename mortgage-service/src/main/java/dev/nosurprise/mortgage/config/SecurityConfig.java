@@ -11,19 +11,21 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
-import org.springframework.security.oauth2.jwt.OAuth2TokenValidator;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
-import tools.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.time.Clock;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -95,10 +97,21 @@ public class SecurityConfig {
             throw new IllegalStateException("spring.security.oauth2.resourceserver.jwt.jwk-set-uri must be configured");
         }
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
-        OAuth2TokenValidator<Jwt> validator = JwtValidators.createDefaultWithIssuer(issuer);
-        if (audience != null && !audience.isBlank()) {
-            validator = OAuth2TokenValidator.and(validator, JwtValidators.createDefaultWithAudience(audience));
-        }
+        String expectedIssuer = issuer;
+        String expectedAudience = audience;
+        OAuth2TokenValidator<Jwt> validator = jwt -> {
+            if (!expectedIssuer.equals(jwt.getIssuer())) {
+                return OAuth2TokenValidatorResult.failure(
+                        new OAuth2Error("invalid_issuer", "Invalid issuer", null));
+            }
+            if (expectedAudience != null && !expectedAudience.isBlank() &&
+                    (jwt.getAudience() == null || !jwt.getAudience().contains(expectedAudience))) {
+                return OAuth2TokenValidatorResult.failure(
+                        new OAuth2Error("invalid_audience", "Invalid audience", null));
+            }
+            return OAuth2TokenValidatorResult.success();
+        };
+        decoder.setJwtValidator(validator);
         decoder.setJwtValidator(validator);
         return decoder;
     }
