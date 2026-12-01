@@ -1,4 +1,9 @@
 spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${AUTH_JWKS_URI:}
   application:
     name: mortgage-service
   threads:
@@ -7,6 +12,7 @@ spring:
   data:
     mongodb:
       uri: ${MONGODB_URI:mongodb://localhost:27017/nosurprise}
+      database: nosurprise
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
@@ -35,7 +41,17 @@ server:
 
 app:
   mortgage:
-    jwt-secret: ${JWT_SECRET:}
+    # JWKS для валидации пользовательских JWT (RS256). Задаётся auth-сервисом.
+    jwk-set-uri: ${AUTH_JWKS_URI:}
+    issuer: ${AUTH_ISSUER:}
+    audience: ${AUTH_AUDIENCE:mortgage-planner}
+    service-token: ${MORTGAGE_SERVICE_TOKEN:}
+    # Outbox relay настройки
+    outbox:
+      batch-size: 100
+      poll-interval: 5s
+      max-retries: 5
+      cleanup-after-days: 7
 
 springdoc:
   api-docs:

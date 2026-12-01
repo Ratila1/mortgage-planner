@@ -15,9 +15,13 @@ java {
 
 repositories {
     mavenCentral()
+    mavenLocal()
 }
 
 dependencies {
+    // общая библиотека (Money, ErrorCode, события, ProblemJson без Spring)
+    implementation 'dev.nosurprise:common-lib:0.0.1-SNAPSHOT'
+
     // web + security
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
     implementation 'org.springframework.boot:spring-boot-starter-security'
@@ -29,7 +33,7 @@ dependencies {
     // storage: MongoDB + GridFS (сформированные PDF)
     implementation 'org.springframework.boot:spring-boot-starter-data-mongodb'
 
-    // messaging: потребление событий генерации PDF
+    // messaging: потребление событий генерации PDF + публикация pdf.ready
     implementation 'org.springframework.boot:spring-boot-starter-amqp'
 
     // генерация PDF (как в монолите)
@@ -45,6 +49,7 @@ dependencies {
     testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
     testImplementation 'org.testcontainers:testcontainers-mongodb'
     testImplementation 'org.testcontainers:testcontainers-rabbitmq'
+    testImplementation 'org.awaitility:awaitility'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 

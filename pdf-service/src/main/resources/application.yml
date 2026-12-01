@@ -1,4 +1,9 @@
 spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${AUTH_JWKS_URI:}
   application:
     name: pdf-service
   threads:
@@ -6,7 +11,7 @@ spring:
       enabled: true
   data:
     mongodb:
-      uri: ${MONGODB_URI:mongodb://localhost:27017/nosurprise}
+      uri: ${MONGODB_URI:mongodb://localhost:27017/nosurprise_pdf}
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
@@ -31,7 +36,12 @@ server:
 
 app:
   pdf:
-    jwt-secret: ${JWT_SECRET:}
+    gridfs-bucket: pdfs
+    service-token: ${PDF_SERVICE_TOKEN:}
+    # JWKS для валидации пользовательских JWT (RS256). Задаётся auth-сервисом.
+    jwk-set-uri: ${AUTH_JWKS_URI:}
+    issuer: ${AUTH_ISSUER:}
+    audience: ${AUTH_AUDIENCE:mortgage-planner}
 
 springdoc:
   api-docs:

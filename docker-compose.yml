@@ -60,6 +60,9 @@ services:
       AUTH_URI: http://auth-service:8081
       USER_URI: http://user-service:8082
       CORE_URI: http://core:8080
+      MORTGAGE_URI: http://mortgage-service:8095
+      NOTIFICATION_URI: http://notification-service:8093
+      PDF_URI: http://pdf-service:8094
       JWKS_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
       JWT_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-nosurprise-api}
@@ -242,7 +245,7 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?}
       PGDATABASE: ${POSTGRES_DB:-nosurprise}
     command: >
-      sh -c "for db in nosurprise_core nosurprise_user nosurprise_bureau nosurprise_scoring; do
+      sh -c "for db in nosurprise_core nosurprise_user nosurprise_notifications nosurprise_bureau nosurprise_scoring; do
       psql -tAc \"SELECT 1 FROM pg_database WHERE datname = '$$db'\" | grep -q 1
       || psql -c \"CREATE DATABASE $$db\" || exit 1; done"
     restart: "no"
@@ -294,6 +297,93 @@ services:
     expose: ["8092"]
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8092'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 40s
+
+  mortgage-service:
+    build: ./mortgage-service
+    depends_on:
+      db-init: { condition: service_completed_successfully }
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/nosurprise
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      AUTH_JWKS_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
+      AUTH_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
+      AUTH_AUDIENCE: ${JWT_AUDIENCE:-nosurprise-api}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
+      MORTGAGE_SERVICE_TOKEN: ${SERVICE_TOKEN:?}
+      SERVER_PORT: 8095
+    expose: ["8095"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8095'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 40s
+
+  pdf-service:
+    build: ./pdf-service
+    depends_on:
+      mongo: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/nosurprise_pdf
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      AUTH_JWKS_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
+      AUTH_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
+      AUTH_AUDIENCE: ${JWT_AUDIENCE:-nosurprise-api}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
+      PDF_SERVICE_TOKEN: ${SERVICE_TOKEN:?}
+      SERVER_PORT: 8094
+    expose: ["8094"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8094'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 40s
+
+  notification-service:
+    build: ./notification-service
+    depends_on:
+      db-init: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    environment:
+      NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/nosurprise_notifications
+      NOTIFICATION_DB_USER: ${POSTGRES_USER:-nosurprise}
+      NOTIFICATION_DB_PASSWORD: ${POSTGRES_PASSWORD:?}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      AUTH_JWKS_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
+      AUTH_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
+      AUTH_AUDIENCE: ${JWT_AUDIENCE:-nosurprise-api}
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
+      NOTIFICATION_SERVICE_TOKEN: ${SERVICE_TOKEN:?}
+      SERVER_PORT: 8093
+    expose: ["8093"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8093'"]
       interval: 5s
       timeout: 3s
       retries: 30
