@@ -16,7 +16,7 @@ describe('errorMessage', () => {
     expect(errorMessage(error)).toContain('Слишком много запросов');
   });
 
-  it('appends Retry-After seconds when the backend sent them', () => {
+  it('appends Retry-After seconds when the loan service sent them', () => {
     const error = new ApiError({ status: 429, code: 'RATE_LIMITED' }, 42);
     expect(errorMessage(error, 'calc')).toContain('42 с');
   });

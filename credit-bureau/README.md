@@ -27,7 +27,7 @@ Postman: импортировать [postman/credit-bureau.postman_collection.js
 заполнить переменные `adminKey` и `sandboxKey`. Коллекция проходит весь путь клиента (регистрация → Mailpit →
 профиль → телефон → паспорт → заявка → скоринг → одобрение → договор → подпись → погашение, отказ, отмена,
 чёрный список → автоотказ) и проверяет, что бюро видит займ. Шаги B04 и E04 ждут SMS-код в переменной `smsCode`: при `SMS_PROVIDER=log` он только в
-`docker compose logs backend | grep "SMS stub"`. Для B05 укажите папку `postman/` как Working directory в
+`docker compose logs loan-service | grep "SMS stub"`. Для B05 укажите папку `postman/` как Working directory в
 настройках Postman (там лежит `passport.png`) или выберите файл вручную.
 
 ## Подключить банк

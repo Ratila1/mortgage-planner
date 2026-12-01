@@ -30,10 +30,34 @@ scrape_configs:
       username: METRICS_USER
       password: METRICS_PASSWORD
 
-  - job_name: nosurprise-core
+  - job_name: nosurprise-loan
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ['core:8080']
+      - targets: ['loan-service:8096']
+    basic_auth:
+      username: METRICS_USER
+      password: METRICS_PASSWORD
+
+  - job_name: nosurprise-mortgage
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['mortgage-service:8095']
+    basic_auth:
+      username: METRICS_USER
+      password: METRICS_PASSWORD
+
+  - job_name: nosurprise-notification
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['notification-service:8093']
+    basic_auth:
+      username: METRICS_USER
+      password: METRICS_PASSWORD
+
+  - job_name: nosurprise-pdf
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['pdf-service:8094']
     basic_auth:
       username: METRICS_USER
       password: METRICS_PASSWORD

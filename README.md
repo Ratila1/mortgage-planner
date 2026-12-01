@@ -73,7 +73,7 @@ docker compose up --build
 - `.env` необязателен: у всех переменных в `docker-compose.yml` есть значения по умолчанию,
   кроме `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD`, `SERVICE_TOKEN` и legacy `JWT_SECRET`.
 - Старт упорядочен healthcheck-ами: nginx открывает порт только когда Spring Boot полностью поднялся.
-- **Схема запуска:** nginx → `api-gateway` → `auth-service` / `user-service` / `core`;
+- **Схема запуска:** nginx → `api-gateway` → `auth-service` / `user-service` / `loan-service` / `mortgage-service` / `notification-service`;
   порты сервисов наружу не публикуются, `/internal/**` и `/api/internal/**` закрыты в nginx и gateway.
 - **Демо-админ** создаётся user-service при старте: `admin@nosurprise.local` / `admin12345`
   (меняется через `APP_ADMIN_EMAIL` / `APP_ADMIN_PASSWORD`).
@@ -90,7 +90,7 @@ docker compose up --build
 <summary><b>📨 SMS и уведомления</b></summary>
 
 - `sms-verification-service` (порт `8091` внутри docker-сети) — единственный, кто отправляет SMS.
-  nginx не проксирует `/api/v1/sms`: снаружи доступен только backend, сервис вызывается по HTTP
+  nginx не проксирует `/api/v1/sms`: снаружи доступен только loan service, сервис вызывается по HTTP
   с service-to-service JWT.
 - Повторный запрос кода — не чаще одного раза в 60 секунд, иначе `429 RATE_LIMITED`.
   Это касается и подтверждения телефона, и подписи договора.
@@ -131,12 +131,15 @@ cd frontend && npm install && npm run dev     # Node 22 → http://localhost:517
 ```
 
 Vite-proxy остаётся на `http://localhost:8080`, поэтому страница работает как обычно;
-`core`, `auth-service` и `user-service` наружу не публикуются.
+`auth-service` и `user-service` наружу не публикуются.
 
 ### 🧪 Тесты
 
 ```bash
-cd backend                 && gradle test            # юнит-тесты core; integrationTest — Testcontainers
+cd loan-service            && gradle test            # юнит-тесты; integrationTest — Testcontainers
+cd mortgage-service        && gradle test            # юнит-тесты; integrationTest — Testcontainers
+cd notification-service    && gradle test            # юнит-тесты; integrationTest — Testcontainers
+cd pdf-service             && gradle test            # юнит-тесты; integrationTest — Testcontainers
 cd api-gateway             && gradle test            # маршруты, JWT-фильтры, ProblemDetail
 cd auth-service            && gradle test integrationTest  # RS256/JWKS, refresh, rate limit, OAuth
 cd user-service            && gradle test integrationTest  # internal API, профиль, KYC, админка
@@ -176,30 +179,42 @@ flowchart LR
   N -->|/api /oauth2 /login/oauth2| G[api-gateway :8080]
   G -->|/api/auth /oauth2| A[auth-service :8081]
   G -->|/api/me, /api/admin/users| US[user-service :8082]
-  G -->|остальные /api| C[core :8080]
+  G -->|/api/loans/**| LS[loan-service :8096]
+  G -->|/api/calc/**, /api/scenarios/**, /api/offers| MS[mortgage-service :8095]
+  G -->|/api/notifications/**| NS[notification-service :8093]
   A -->|internal REST| US
-  C -->|internal REST| US
+  LS -->|internal REST| US
   US --> PGU[(PostgreSQL<br/>nosurprise_user)]
-  C --> PGC[(PostgreSQL<br/>nosurprise_core)]
-  C --> MG[(MongoDB)]
+  LS --> PGL[(PostgreSQL<br/>nosurprise_loan)]
+  LS --> MG[(MongoDB)]
+  MS --> PGM[(PostgreSQL<br/>nosurprise_mortgage)]
+  MS --> MG
+  NS --> PGN[(PostgreSQL<br/>nosurprise_notifications)]
   A --> RD[(Redis)]
   US --> RD
-  C --> RD
+  LS --> RD
+  MS --> RD
+  NS --> RD
   A -->|mail.requested, user.*| MQ{{RabbitMQ}}
   US -->|user.*| MQ
-  C -->|события| MQ
-  MQ -->|consumers| C
+  LS -->|loan.*| MQ
+  MS -->|scenario.*| MQ
+  MQ -->|consumers| LS
+  MQ -->|consumers| MS
+  MQ -->|consumers| NS
   C --> SMTP[SMTP / Mailpit]
   US -->|HTTP + service JWT| SMS[sms-verification-service<br/>:8091]
-  C -->|HTTP + service JWT| SMS
+  LS -->|HTTP + service JWT| SMS
   SMS -->|by-phone| US
-  SMS -->|verification complete| C
+  SMS -->|verification complete| LS
   SMS -->|Bot API| TG[Telegram]
   SMS -->|vonage / twilio| GW[SMS-шлюз]
   PROM[Prometheus] -.->|/actuator/prometheus| G
   PROM -.->|/actuator/prometheus| A
   PROM -.->|/actuator/prometheus| US
-  PROM -.->|/actuator/prometheus| C
+  PROM -.->|/actuator/prometheus| LS
+  PROM -.->|/actuator/prometheus| MS
+  PROM -.->|/actuator/prometheus| NS
   GR[Grafana] --> PROM
 ```
 
@@ -209,9 +224,9 @@ flowchart LR
 `X-User-Id`/`X-User-Roles`, единый ProblemDetail. Бизнес-логики в нём нет.
 **Auth и User — отдельные релизы.** Auth владеет входом, OAuth2, refresh и RS256-ключами;
 User — учётными записями, профилем, телефоном, KYC и админкой пользователей. Пароли хэширует только User.
-**Core** (бывший `backend`) обслуживает займы, ипотечные сценарии/расчёт, PDF и уведомления;
-`users`/`customer_profile`/`kyc_documents` из него удалены (миграция V21), данные берутся через internal API User.
-**SMS-сервис** получает коды телефона/подписи, ходит в User за телефоном и в core для завершения подписи.
+**Loan service** обслуживает займы и подпись договоров; **mortgage service** — ипотечные сценарии,
+расчёт и офферы; **notification service** — уведомления и рассылки; **pdf service** — генерация PDF.
+**SMS-сервис** получает коды телефона/подписи, ходит в User за телефоном и в loan service для завершения подписи.
 
 > 📚 Подробно (модули, схемы данных, ключи Redis, топология RabbitMQ, API-контракт):
 > **[INSTRUCTION.md](INSTRUCTION.md)** · журнал прогресса и решений — **[HANDOFF.md](HANDOFF.md)**
@@ -223,11 +238,11 @@ User — учётными записями, профилем, телефоном
 | Бэкенд | Java 25 (виртуальные потоки), Spring Boot 4.0.9, Spring Security (RS256/JWKS + OAuth2 client), Spring Cloud Gateway 5.0.5, OpenPDF |
 | Данные | PostgreSQL + Flyway (БД на сервис), MongoDB + GridFS, Redis |
 | Очереди | RabbitMQ (mail.requested, user.*, loan.*, scenario.*, verification.*) |
-| Сервисы | `api-gateway`, `auth-service`, `user-service`, `core`, `sms-verification-service` |
+| Сервисы | `api-gateway`, `auth-service`, `user-service`, `loan-service`, `mortgage-service`, `notification-service`, `pdf-service`, `sms-verification-service` |
 | Фронтенд | React 19, Vite, TypeScript, Tailwind CSS 4, React Router 7, Recharts |
 | Мониторинг | Prometheus (basic auth на actuator), Grafana с провижинингом датасорса и дашборда |
 | Инфраструктура | Docker Compose, nginx как единая точка входа, Cloudflare Tunnel (опционально) |
-| CI | GitHub Actions: core, api-gateway, auth, user, sms, frontend, Testcontainers, e2e-smoke, Docker build, branch policy |
+| CI | GitHub Actions: api-gateway, loan-service, mortgage-service, notification-service, pdf-service, auth, user, sms, frontend, Testcontainers, e2e-smoke, Docker build, branch policy |
 
 ## 📁 Структура
 
@@ -235,16 +250,10 @@ User — учётными записями, профилем, телефоном
 api-gateway/      Spring Cloud Gateway: маршруты, JWT/JWKS, X-User-Id, ProblemDetail
 auth-service/     регистрация, вход, magic link, refresh, OAuth2, RS256/JWKS; Redis без SQL-БД
 user-service/     users/user_roles, профиль, телефон, KYC, админка пользователей, /api/me; nosurprise_user
-backend/          Spring Boot, core: loan, mortgage (calc/scenario/offer/pdf), notification; nosurprise_core
-  calculator/       чистое расчётное ядро (без Spring и БД)
-  calc/             расчёт + кэш + rate limit
-  offer/            банковские предложения + кэш
-  scenario/         сохранённые сценарии, сравнение, пересчёт
-  notification/     уведомления + consumer-ы очередей
-  pdf/              генерация PDF-графика
-  loan/             заявки, договоры, подпись, журнал событий
-  userclient/       WebClient к internal API User (профиль, KYC, статус, email)
-  smsclient/        HTTP-клиент sms-verification-service + service JWT
+loan-service/     Spring Boot, заявки, договоры, подпись, журнал событий; nosurprise_loan
+mortgage-service/ Spring Boot, ипотечные сценарии, расчёт, офферы; nosurprise_mortgage
+notification-service/ Spring Boot, уведомления + consumer-ы очередей; nosurprise_notifications
+pdf-service/      Spring Boot, генерация PDF-графика через очередь; Mongo GridFS
 sms-verification-service/  SMS/OTP: создание, отправка, проверка кода; Telegram 2FA
 frontend/         React + Vite + Tailwind, отдаётся через nginx
 monitoring/       Prometheus-шаблон и Grafana provisioning (датасорс + дашборд)
@@ -259,8 +268,8 @@ HANDOFF.md        журнал прогресса и принятых решен
 
 - Ветка `dev` — основная рабочая, фичи идут через `feature/*` → `dev`.
 - PR в `main` принимаются **только из `dev`** (проверяет CI job `branch-policy`).
-- На каждый PR гоняются: backend и sms-verification-service (юнит-тесты), frontend (vitest + сборка),
-  сборка Docker-образов. Testcontainers-тесты backend и sms-verification-service
+- На каждый PR гоняются: loan-service, mortgage-service, notification-service, pdf-service и sms-verification-service (юнит-тесты), frontend (vitest + сборка),
+  сборка Docker-образов. Testcontainers-тесты loan-service, mortgage-service, notification-service, pdf-service и sms-verification-service
   запускаются на push в `main`/`dev` и вручную (`workflow_dispatch`).
 
 ---

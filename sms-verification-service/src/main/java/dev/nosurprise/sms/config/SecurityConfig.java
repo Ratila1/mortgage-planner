@@ -32,7 +32,7 @@ import java.nio.charset.StandardCharsets;
 @EnableConfigurationProperties(AppJwtProperties.class)
 public class SecurityConfig {
 
-    /** Subject service-JWT, который подписывает backend (ServiceJwt). */
+    /** Subject service-JWT, который подписывает loan service (ServiceJwt). */
     private static final String SERVICE_SUBJECT = "sms-client";
 
     /** SMS API: платные вызовы только с service-JWT (sub=sms-client), пользовательский токен не подходит. */
@@ -48,7 +48,7 @@ public class SecurityConfig {
         return http.build();
     }
 
-    /** Telegram 2FA status/confirm: пользовательский JWT backend'а (subject — id пользователя). */
+    /** Telegram 2FA status/confirm: пользовательский JWT loan service'а (subject — id пользователя). */
     @Bean
     @Order(2)
     public SecurityFilterChain userVerificationChain(HttpSecurity http, AppJwtProperties props) throws Exception {

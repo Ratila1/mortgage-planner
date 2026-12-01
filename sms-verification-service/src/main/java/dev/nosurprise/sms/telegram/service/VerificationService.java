@@ -25,7 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Telegram 2FA lifecycle: deliver the SMS code, verify it and complete the backend operation. */
+/** Telegram 2FA lifecycle: deliver the SMS code, verify it and complete the loan service operation. */
 @Service
 public class VerificationService {
 
@@ -39,7 +39,7 @@ public class VerificationService {
     private final VerificationRequestRepository repository;
     private final BindingService bindings;
     private final TelegramBotService telegram;
-    private final MainBackendClient backend;
+    private final LoanServiceClient loanService;
     private final TelegramEventPublisher events;
     private final OtpChallengeService challenges;
     private final SmsCodeHandoffStore smsCodes;
@@ -49,7 +49,7 @@ public class VerificationService {
     private final SmsProperties smsProps;
 
     public VerificationService(StringRedisTemplate redis, VerificationRequestRepository repository,
-                               BindingService bindings, TelegramBotService telegram, MainBackendClient backend,
+                               BindingService bindings, TelegramBotService telegram, LoanServiceClient loanService,
                                TelegramEventPublisher events, OtpChallengeService challenges,
                                SmsCodeHandoffStore smsCodes, SmsRequestRepository smsRequests,
                                OutboxEventRepository outbox, Clock clock, SmsProperties smsProps) {
@@ -57,7 +57,7 @@ public class VerificationService {
         this.repository = repository;
         this.bindings = bindings;
         this.telegram = telegram;
-        this.backend = backend;
+        this.loanService = loanService;
         this.events = events;
         this.challenges = challenges;
         this.smsCodes = smsCodes;
@@ -238,7 +238,7 @@ public class VerificationService {
         });
     }
 
-    /** Verifies the code, then asks the backend to execute the pending operation. */
+    /** Verifies the code, then asks the loan service to execute the pending operation. */
     public boolean confirm(UUID verificationId, UUID userId, String code) {
         if (repository.findByIdAndUserId(verificationId, userId).isEmpty()) {
             log.warn("User {} tried to confirm verification {} owned by another user", userId, verificationId);
@@ -268,9 +268,9 @@ public class VerificationService {
         }
         if (outcome != OtpChallengeService.Outcome.VERIFIED) return false;
 
-        // Complete the business operation first: on a transient backend failure
+        // Complete the business operation first: on a transient loan service failure
         // the code stays valid and the client can retry.
-        backend.completeVerification(verificationId);
+        loanService.completeVerification(verificationId);
 
         challenges.markUsed(usedKey, OtpChallengeService.USED_TTL);
         changeStatus(verificationId, SmsStatus.VERIFIED, clock.instant());

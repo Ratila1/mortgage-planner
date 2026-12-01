@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * RabbitMQ topology for Telegram verification. The domain exchanges are shared
- * with the main backend and declared idempotently.
+ * with the loan service and declared idempotently.
  */
 @Configuration
 public class RabbitConfig {

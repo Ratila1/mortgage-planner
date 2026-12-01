@@ -25,7 +25,7 @@
 
 ## 2. Соответствие модулей монолита → сервисы
 
-Источник: `backend/src/main/java/dev/nosurprise/`.
+Источник: модули бывшего монолита, перенесённые в `loan-service/`, `mortgage-service/`, `notification-service/`, `pdf-service/`.
 
 | Модуль монолита | Куда уходит | Комментарий |
 |---|---|---|
@@ -81,7 +81,7 @@ Browser -> nginx (8080)
 ### Фаза A. pdf-service (первым)
 Причины: чёткая граница (GridFS + метаданные), асинхронный потребитель, минимальные зависимости (только Mongo). Вызовы из loan/mortgage — по `pdfId`/`applicationId`.
 Шаги:
-1. Перенести `backend/pdf` в `pdf-service`, сохранить генерацию (OpenPDF) и GridFS.
+1. Перенести модуль pdf в `pdf-service`, сохранить генерацию (OpenPDF) и GridFS.
 2. Определить контракт: `POST /pdf/api/v1/documents` (metadata + файл/генерация), `GET /pdf/api/v1/documents/{id}` (stream), `GET /pdf/api/v1/documents?ownerType=&ownerId=`.
 3. В монолите/loan-service заменить прямой GridFS на HTTP-вызов; оставить fallback-чтение старых файлов (миграция данных).
 4. Миграция данных: скопировать GridFS-бакет монолита в Mongo pdf-service (тот же кластер — можно просто переключить коллекцию).
@@ -89,7 +89,7 @@ Browser -> nginx (8080)
 ### Фаза B. notification-service
 Причины: зависит от событий и mail-пайплайна; нужен после того, как события стабилизированы.
 Шаги:
-1. Перенести `backend/notification` (таблица `notifications`, consumer-ы `mail.send.q`, `notification.offer-rate-changed.q`, `notification.q`).
+1. Перенести модуль notification (таблица `notifications`, consumer-ы `mail.send.q`, `notification.offer-rate-changed.q`, `notification.q`).
 2. Вынести отправку писем (JavaMailSender + Mailpit) сюда.
 3. Контракт: `GET /notification/api/notifications` (свои), `POST .../read`; внутренний `POST /notification/api/internal/mail` (или через RabbitMQ `mail.requested`).
 4. Идемпотентность consumer-ов — в Redis (или Postgres, см. критика).

@@ -15,20 +15,20 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Internal HTTP calls to the user service, protected by the shared service token. */
+/** Internal HTTP calls to the loan service, protected by the shared service token. */
 @Component
-public class MainBackendClient {
+public class LoanServiceClient {
 
-    private static final Logger log = LoggerFactory.getLogger(MainBackendClient.class);
+    private static final Logger log = LoggerFactory.getLogger(LoanServiceClient.class);
 
     private final RestClient restClient;
 
     /**
-     * Таймауты обязательны: без них зависший backend держал бы поток dispatch/Telegram
+     * Таймауты обязательны: без них зависший сервис держал бы поток dispatch/Telegram
      * бесконечно (RestClient по умолчанию ждёт вечно).
      */
-    public MainBackendClient(@Value("${app.main-backend.base-url}") String baseUrl,
-                             @Value("${app.main-backend.timeout:PT3S}") Duration timeout,
+    public LoanServiceClient(@Value("${app.loan-service.base-url}") String baseUrl,
+                             @Value("${app.loan-service.timeout:PT3S}") Duration timeout,
                              @Value("${app.service.token}") String serviceToken) {
         var httpClient = HttpClient.newBuilder().connectTimeout(timeout).build();
         var requestFactory = new JdkClientHttpRequestFactory(httpClient);
@@ -67,7 +67,7 @@ public class MainBackendClient {
                 .retrieve()
                 .onStatus(status -> status.value() >= 400, (request, response) -> {
                     throw new IllegalStateException(
-                            "User service rejected verification completion: HTTP " + response.getStatusCode().value());
+                            "Loan service rejected verification completion: HTTP " + response.getStatusCode().value());
                 })
                 .toBodilessEntity();
     }

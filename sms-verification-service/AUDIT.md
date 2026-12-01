@@ -96,7 +96,7 @@ NOT_DELIVERED после попыток, «зомби», проверка код
 
 ## Осталось / требует вашего решения
 
-* Живой сквозной прогон backend → sms-verification-service → Telegram: нужен `TELEGRAM_BOT_TOKEN`,
+* Живой сквозной прогон loan service → sms-verification-service → Telegram: нужен `TELEGRAM_BOT_TOKEN`,
   без него канал не проверить (unit/integration покрывают логику, но не сеть Telegram).
 * `sms_attempt` по-прежнему не хранит диагностику (`latency_ms`, `error_code`, `provider_message_id`):
   на вопрос «почему не доставлено» таблица не отвечает.

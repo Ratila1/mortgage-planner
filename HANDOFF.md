@@ -213,7 +213,7 @@
 - **Rate limit auth-эндпоинтов:** `RateLimitFilter` теперь лимитирует и `POST /api/auth/login`, и `POST /api/auth/otp/verify` по IP (по умолчанию 10/мин, `app.ratelimit.auth.*` в application.yml, `RateLimitAuthProperties`).
 - **OTP-перебор:** `OtpService` ведёт счётчик неудачных проверок (`otp:fail:{email}`, INCR+TTL); после 5 неудач подряд код удаляется — подобрать 6-значный код за время жизни нельзя; счётчик сбрасывается при выдаче нового кода и при успехе.
 - **Ротация refresh — атомарно:** `RefreshTokenStore.consume` делает GETDEL (читает и удаляет ключ одним вызовом); параллельный `/refresh` с тем же токеном больше не может пройти проверку дважды.
-- **docker-compose:** `JWT_SECRET: ${JWT_SECRET:?}` — обязателен (fail-fast); Mongo/Redis/Rabbit подняты с паролями (дефолты — для локальной разработки, см. `.env.example`); Redis с `requirepass` и volume; все infra-порты слушают только `127.0.0.1`; backend не торчит наружу (вход только через nginx-фронт). CI генерирует stub `JWT_SECRET` для `docker compose config/build`.
+- **docker-compose:** `JWT_SECRET: ${JWT_SECRET:?}` — обязателен (fail-fast); Mongo/Redis/Rabbit подняты с паролями (дефолты — для локальной разработки, см. `.env.example`); Redis с `requirepass` и volume; все infra-порты слушают только `127.0.0.1`; loan service не торчит наружу (вход только через nginx-фронт). CI генерирует stub `JWT_SECRET` для `docker compose config/build`.
 - **Метрики:** `/actuator/prometheus` и `/actuator/metrics/**` — отдельная security-цепочка (`@Order(1)`): без `app.metrics.user/password` → 401 (denyAll); с кредами → basic-пользователь ROLE_METRICS из env.
 
 ### Серьёзные баги
@@ -233,7 +233,7 @@
 
 ### CI/доки
 
-- `backend/build.gradle`: `check → integrationTest` — `gradle build` гоняет и Testcontainers-тесты (в CI Docker есть; локально без Docker проверять юниты — `gradle test`).
+- `loan-service/build.gradle`: `check → integrationTest` — `gradle build` гоняет и Testcontainers-тесты (в CI Docker есть; локально без Docker проверять юниты — `gradle test`).
 - `.env.example` переписан: обязательный `JWT_SECRET`, пароли инфраструктуры, `METRICS_USER/PASSWORD` (пусто = метрики закрыты).
 - README: инструкция по `JWT_SECRET`.
 

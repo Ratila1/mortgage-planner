@@ -6,7 +6,7 @@
 
 ## 1. Что входит в `loan` сейчас
 
-Код: `backend/src/main/java/dev/nosurprise/loan/`.
+Код: `loan-service/src/main/java/dev/nosurprise/loan/`.
 
 | Подмодуль | Ответственность |
 |---|---|
@@ -201,9 +201,9 @@ Outbox события публикуются в одной транзакции 
 4. **`notification → loan` прямой вызов.** `LoanNotificationConsumer` вызывает `LoanApplicationService.notificationView` ради `decisionComment` и `contractDocumentId`. Нужно расширить `LoanApplicationEvent` или добавить HTTP-вызов.
 5. **`contract-service`.** Сейчас `ContractService` — consumer `loan.contract.q`, читающий `loan_applications`/`loan_types` и пишущий `loan_documents` + GridFS. Нужен контракт запроса/ответа, передача данных заявки, идемпотентность и владелец события `loan.contract.ready`.
 6. **Outbox/processed_events.** Общая инфраструктура; в loan-service нужен свой экземпляр и relay, иначе два relay читают одну таблицу. Топологию Rabbit тоже надо разделить по владельцам.
-7. **`credit-bureau`.** VIEW `bureau_applicant_lookup` создаётся в БД монолита и читается бюро через `LOOKUP_DB_URL`. После переноса VIEW должен жить в `nosurprise_loan`, а `credit-bureau` — переключиться (чужой сервис, нужен владелец).
+7. **`credit-bureau`.** VIEW `bureau_applicant_lookup` создаётся в БД loan-service и читается бюро через `LOOKUP_DB_URL`. VIEW должен жить в `nosurprise_loan`, а `credit-bureau` — переключиться (чужой сервис, нужен владелец).
 8. **`KycRetentionJob`.** Правило loan, но удаляет `kyc_documents` (customer). Нужен internal API customer или событие.
-9. **Security/nginx.** Свой `SecurityConfig`, `JWT_SECRET`/JWKS, ProblemJson, CORS; nginx сейчас всё `/api` шлёт в `backend:8080`. Префикс `/api/admin/**` общий — нельзя отдавать его целиком loan-service.
+9. **Security/nginx.** Свой `SecurityConfig`, `JWT_SECRET`/JWKS, ProblemJson, CORS; gateway уже маршрутизирует `/api/loans/**` в `loan-service:8096`. Префикс `/api/admin/**` общий — нельзя отдавать его целиком loan-service.
 10. **Миграции и данные.** `V10–V18` смешаны по владельцам (`V11`/`V12` — customer, `V17` меняет и `customer_profile`, и `loan_applications`). Нужна нарезка миграций, новая нумерация Flyway и отдельный ETL/сверка данных.
 11. **Тесты.** `LoanFlowIntegrationTest`, `LoanConsistencyIntegrationTest`, `ScoringAndOverdueIntegrationTest`, `LoanRulesIntegrationTest`, `BureauApplicantLookupIntegrationTest`, `SmokeIntegrationTest`, `RabbitScenarioChainIntegrationTest` — full-context тесты с JDBC к loan-таблицам, Mongo и Rabbit. Их надо разделить между монолитом и loan-service или заменить на e2e.
 12. **Скачивание договора.** `contractUrl` в уведомлении — `/api/loans/applications/{id}/documents/{documentId}`. Нужно решить, кто отдаёт PDF: loan проксирует в contract-service или nginx роутит напрямую.

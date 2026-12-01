@@ -19,7 +19,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: './src/setupTests.ts',
-    // тесты не ходят в настоящий бэкенд
+    // тесты не ходят в настоящий loan service
     env: { VITE_USE_MOCKS: 'true' },
   },
 });

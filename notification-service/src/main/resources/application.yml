@@ -17,10 +17,6 @@ spring:
       maximum-pool-size: 10
   jpa:
     open-in-view: false
-  data:
-    web:
-      pageable:
-        max-page-size: 100
     hibernate:
       ddl-auto: validate
     properties:
@@ -46,6 +42,9 @@ spring:
           multiplier: 2
           max-interval: 4s
   data:
+    web:
+      pageable:
+        max-page-size: 100
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}

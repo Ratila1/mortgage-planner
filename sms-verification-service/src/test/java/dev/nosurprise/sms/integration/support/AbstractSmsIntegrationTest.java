@@ -85,12 +85,12 @@ public abstract class AbstractSmsIntegrationTest {
                 smsId.toString());
     }
 
-    /** JWT того же формата, что подписывает backend (ServiceJwt): HS256 на общем секрете, sub=sms-client. */
+    /** JWT того же формата, что подписывает loan service (ServiceJwt): HS256 на общем секрете, sub=sms-client. */
     protected String serviceToken() {
         return token("sms-client");
     }
 
-    /** Пользовательский JWT бэкенда: subject — id пользователя, а не сервиса. */
+    /** Пользовательский JWT loan service'а: subject — id пользователя, а не сервиса. */
     protected String userToken() {
         return token(UUID.randomUUID().toString());
     }

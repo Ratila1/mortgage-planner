@@ -1,5 +1,5 @@
 /**
- * Типы HTTP-контракта. Сверены с DTO бэкенда из ветки dev (пакеты web/dto в backend/src/main/java/dev/nosurprise).
+ * Типы HTTP-контракта. Сверены с DTO loan service (пакеты web/dto в loan-service/src/main/java/dev/nosurprise).
  * Деньги — строки ("88848.79"), идентификаторы — UUID-строки, время — ISO-8601 (UTC).
  */
 

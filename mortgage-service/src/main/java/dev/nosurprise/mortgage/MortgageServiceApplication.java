@@ -1,6 +1,7 @@
 package dev.nosurprise.mortgage;
 
 import dev.nosurprise.mortgage.calculator.MortgageCalculator;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
@@ -17,5 +18,10 @@ public class MortgageServiceApplication {
     @Bean
     MortgageCalculator mortgageCalculator() {
         return new MortgageCalculator();
+    }
+
+    @Bean
+    ObjectMapper objectMapper() {
+        return new ObjectMapper();
     }
 }

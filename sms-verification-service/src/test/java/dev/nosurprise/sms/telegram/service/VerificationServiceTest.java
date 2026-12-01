@@ -64,7 +64,7 @@ class VerificationServiceTest {
     private final VerificationRequestRepository repository = mock(VerificationRequestRepository.class);
     private final BindingService bindings = mock(BindingService.class);
     private final TelegramBotService bot = mock(TelegramBotService.class);
-    private final MainBackendClient backend = mock(MainBackendClient.class);
+    private final LoanServiceClient loanService = mock(LoanServiceClient.class);
     private final TelegramEventPublisher events = mock(TelegramEventPublisher.class);
     private final OtpChallengeService challenges = mock(OtpChallengeService.class);
     private final SmsCodeHandoffStore smsCodes = mock(SmsCodeHandoffStore.class);
@@ -82,7 +82,7 @@ class VerificationServiceTest {
         when(repository.findById(ID)).thenReturn(Optional.of(request));
         when(repository.findByIdAndUserId(ID, USER)).thenReturn(Optional.of(request));
         when(repository.findBySmsIdAndStatus(SMS_ID, SmsStatus.CREATED)).thenReturn(Optional.of(request));
-        service = new VerificationService(redis, repository, bindings, bot, backend, events, challenges, smsCodes,
+        service = new VerificationService(redis, repository, bindings, bot, loanService, events, challenges, smsCodes,
                 smsRequests, outbox, Clock.fixed(NOW, ZoneOffset.UTC), SMS_PROPS);
     }
 
@@ -121,7 +121,7 @@ class VerificationServiceTest {
 
         assertThat(service.confirm(ID, USER, "123456")).isTrue();
 
-        verify(backend).completeVerification(ID);
+        verify(loanService).completeVerification(ID);
         verify(challenges).markUsed(USED_KEY, Duration.ofHours(24));
         assertThat(request.getStatus()).isEqualTo(SmsStatus.VERIFIED);
         assertThat(request.getCompletedAt()).isEqualTo(NOW);
@@ -135,7 +135,7 @@ class VerificationServiceTest {
 
         assertThat(service.confirm(ID, USER, "123456")).isTrue();
 
-        verifyNoInteractions(backend);
+        verifyNoInteractions(loanService);
         verify(challenges, never()).attributes(anyString());
     }
 
@@ -147,7 +147,7 @@ class VerificationServiceTest {
 
         assertThat(service.confirm(ID, USER, "654321")).isFalse();
 
-        verifyNoInteractions(backend);
+        verifyNoInteractions(loanService);
         verify(challenges, never()).markUsed(anyString(), any());
     }
 
@@ -160,7 +160,7 @@ class VerificationServiceTest {
         assertThat(service.confirm(ID, USER, "654321")).isFalse();
 
         assertThat(request.getStatus()).isEqualTo(SmsStatus.EXPIRED);
-        verifyNoInteractions(backend);
+        verifyNoInteractions(loanService);
     }
 
     @Test
@@ -170,7 +170,7 @@ class VerificationServiceTest {
 
         assertThat(service.confirm(ID, USER, "123456")).isFalse();
 
-        verifyNoInteractions(backend);
+        verifyNoInteractions(loanService);
         verify(challenges, never()).verify(anyString(), anyString(), anyInt());
     }
 
@@ -196,7 +196,7 @@ class VerificationServiceTest {
 
         assertThat(service.confirm(ID, UUID.randomUUID(), "123456")).isFalse();
 
-        verifyNoInteractions(backend);
+        verifyNoInteractions(loanService);
     }
 
     @Test

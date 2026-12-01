@@ -119,6 +119,6 @@ app:
   service:
     # No placeholder: an unset token makes the internal service token fail closed.
     token: ${SERVICE_TOKEN:}
-  main-backend:
-    base-url: ${MAIN_BACKEND_URL:http://user-service:8082}
+  loan-service:
+    base-url: ${LOAN_SERVICE_URL:http://loan-service:8096}
     timeout: ${MAIN_BACKEND_TIMEOUT:PT3S}

@@ -63,7 +63,7 @@ public class KycService {
 
     /**
      * Content for an admin view or a contract snapshot. The owner check prevents reading another
-     * user's document by id; the audit log of the view (adminId + IP) is written by core.
+     * user's document by id; the audit log of the view (adminId + IP) is written by loan service.
      */
     @Transactional(readOnly = true)
     public KycDocumentContent loadContent(UUID userId, UUID documentId) {
@@ -78,7 +78,7 @@ public class KycService {
         return new KycDocumentContent(metadata, document.getContent());
     }
 
-    /** Purges content of the documents (metadata remains). Which documents — decided by core/loan. */
+    /** Purges content of the documents (metadata remains). Which documents — decided by loan service. */
     @Transactional
     public int purgeContent(Collection<UUID> documentIds) {
         if (documentIds.isEmpty()) {

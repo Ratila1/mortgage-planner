@@ -9,7 +9,7 @@ import type {
 } from './types';
 
 /**
- * Клиент настоящего API (backend из ветки dev).
+ * Клиент настоящего API (loan service).
  * Access-токен живёт только в памяти, refresh — в httpOnly-cookie (Path=/api/auth),
  * поэтому все запросы идут на тот же хост с credentials: 'include'.
  */

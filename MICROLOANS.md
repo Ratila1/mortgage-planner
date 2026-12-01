@@ -799,7 +799,7 @@ syncedAt
 Каждый шаг — отдельный PR, бэк и фронт вместе:
 1. **Outbox:** `outbox_events`, `processed_events`, `OutboxPublisher`, relay, очистка. Без бизнес-событий, с тестами.
 2. **Профиль клиента:** `customer_profile`, `GET/PUT /api/me/profile`, раздел «Профиль» в личном кабинете.
-3. **Подтверждение телефона:** `sms-verification-service` (SMS + OTP в Redis), backend ходит в него по HTTP; cooldown 60 с.
+3. **Подтверждение телефона:** `sms-verification-service` (SMS + OTP в Redis), loan service ходит в него по HTTP; cooldown 60 с.
 4. **KYC:** `kyc_documents`, загрузка, лимиты nginx и Spring.
 5. **Типы займов:** админский CRUD, seed-миграция, публичный список, калькулятор `/quote`.
 6. **Подача заявки** со снимком зарплаты и модификатора, журналом `loan_events` (`LoanEventRecorder`), разделы «Мои займы» и «Карточка займа» в личном кабинете.
@@ -834,7 +834,7 @@ syncedAt
 | Просмотры паспорта | строка в логе приложения, отдельной таблицы нет |
 | Договоры | PDF в GridFS |
 | Подпись | код из SMS, юридически достаточно |
-| SMS-провайдер | отдельный `sms-verification-service`; провайдер `sim` / `vonage` / `twilio` (`SMS_VERIFY_PROVIDER`), backend только вызывает сервис по HTTP |
+| SMS-провайдер | отдельный `sms-verification-service`; провайдер `sim` / `vonage` / `twilio` (`SMS_VERIFY_PROVIDER`), loan service только вызывает сервис по HTTP |
 | Личный кабинет | профиль, мои займы, карточка займа, уведомления (§3.13) |
 | Комментарии в коде | что и зачем для неочевидных решений и бизнес-правил, без пересказа кода (§7.11) |
 | События | своя таблица outbox; старые модули переводятся отдельной задачей |

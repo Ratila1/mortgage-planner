@@ -13,9 +13,8 @@ spring:
     web:
       pageable:
         max-page-size: 100
-  data:
     mongodb:
-      uri: ${MONGODB_URI:mongodb://localhost:27017/nosurprise_pdf}
+      uri: ${MONGODB_URI:mongodb://mongo:27017/nosurprise_pdf}
       gridfs:
         bucket: ${app.pdf.gridfs-bucket:pdfs}
   rabbitmq:

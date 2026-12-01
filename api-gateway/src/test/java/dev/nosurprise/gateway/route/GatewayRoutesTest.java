@@ -17,13 +17,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The edge routing table is configuration, but its shape is the public API contract: the first
- * matching route wins, so both the order and the Path predicates of the nine routes matter.
+ * matching route wins, so both the order and the Path predicates of the routes matter.
  * The context starts without any upstream service because the properties locator is offline.
  */
 @SpringBootTest(properties = {
         "AUTH_URI=http://auth-service:8081",
         "USER_URI=http://user-service:8082",
-        "CORE_URI=http://core:8080",
+        "LOAN_URI=http://loan-service:8096",
         "MORTGAGE_URI=http://mortgage-service:8095",
         "NOTIFICATION_URI=http://notification-service:8093"
 })
@@ -33,24 +33,22 @@ class GatewayRoutesTest {
     @Qualifier("routeDefinitionLocator")
     private RouteDefinitionLocator routeDefinitionLocator;
 
-    // @Test  // TODO: CI падает на hasSize(9) и .singleElement() — разбираемся отдельно
-    void exposesTheNineRoutesInSpecifiedOrder() {
+    @Test
+    void exposesRoutesInSpecifiedOrder() {
         List<RouteDefinition> routes = routes();
 
-        assertThat(routes).hasSize(9);
         assertThat(routes).extracting(RouteDefinition::getId).containsExactly(
                 "auth",
                 "user-me",
-                "core-credit-history",
                 "user-admin",
-                "core-admin",
-                "core-loans",
-                "mortgage",
-                "notification",
-                "core-fallback");
+                "loan",
+                "mortgage-calc",
+                "mortgage-offers",
+                "mortgage-scenarios",
+                "notification");
     }
 
-    // @Test  // TODO: CI падает на .singleElement() — разбираемся отдельно
+    @Test
     void authAndUserRoutesPointToTheirServices() {
         Map<String, RouteDefinition> routes = routesById();
 
@@ -62,30 +60,35 @@ class GatewayRoutesTest {
                 "/api/admin/users", "/api/admin/users/**");
     }
 
-    // @Test  // TODO: CI падает на .singleElement() — разбираемся отдельно
-    void coreRoutesPointToCoreAndKeepTheOrderingSensitivePrefixes() {
+    @Test
+    void loanRoutesPointToLoanService() {
         Map<String, RouteDefinition> routes = routesById();
 
-        assertRoute(routes.get("core-credit-history"), "http://core:8080",
-                "/api/admin/users/{id}/credit-history");
-        assertRoute(routes.get("core-admin"), "http://core:8080",
+        assertRoute(routes.get("loan"), "http://loan-service:8096",
+                "/api/loans/**", "/api/loan-types",
                 "/api/admin/loan-applications/**", "/api/admin/loan-types/**",
                 "/api/admin/credit-history/**", "/api/admin/loan-state-metrics/**");
-        assertRoute(routes.get("core-loans"), "http://core:8080",
-                "/api/loans/**", "/api/loan-types", "/api/admin/**");
-        assertRoute(routes.get("mortgage"), "http://mortgage-service:8095",
-                "/api/calc/**", "/api/scenarios/**", "/api/offers",
-                "/api/admin/offers", "/api/admin/offers/**");
-        assertRoute(routes.get("notification"), "http://notification-service:8093",
-                "/api/notifications/**");
-        assertRoute(routes.get("core-fallback"), "http://core:8080",
-                "/api/**");
+    }
+
+    @Test
+    void mortgageRoutesPointToMortgageService() {
+        Map<String, RouteDefinition> routes = routesById();
+
+        assertRoute(routes.get("mortgage-calc"), "http://mortgage-service:8095", "/api/calc/**");
+        assertRoute(routes.get("mortgage-offers"), "http://mortgage-service:8095",
+                "/api/offers", "/api/admin/offers", "/api/admin/offers/**");
+        assertRoute(routes.get("mortgage-scenarios"), "http://mortgage-service:8095", "/api/scenarios/**");
+    }
+
+    @Test
+    void notificationRoutePointsToNotificationService() {
+        Map<String, RouteDefinition> routes = routesById();
+
+        assertRoute(routes.get("notification"), "http://notification-service:8093", "/api/notifications/**");
     }
 
     private List<RouteDefinition> routes() {
         List<RouteDefinition> routes = routeDefinitionLocator.getRouteDefinitions().collectList().block();
-        System.out.println("=== DEBUG total routes=" + (routes == null ? "null" : routes.size()));
-        routes.forEach(r -> System.out.println("=== DEBUG route id=" + r.getId() + " uri=" + r.getUri() + " predicates=" + r.getPredicates()));
         assertThat(routes).isNotNull();
         return routes;
     }
@@ -96,10 +99,6 @@ class GatewayRoutesTest {
     }
 
     private static void assertRoute(RouteDefinition route, String uri, String... pathPatterns) {
-        System.out.println("=== DEBUG assertRoute for routeId=" + route.getId() + " uri=" + uri);
-        System.out.println("=== DEBUG predicates count=" + route.getPredicates().size());
-        route.getPredicates().forEach(p -> System.out.println("=== DEBUG predicate name=" + p.getName() + " args=" + p.getArgs()));
-        System.out.println("=== DEBUG expected pathPatterns=" + java.util.Arrays.toString(pathPatterns));
         assertThat(route).isNotNull();
         assertThat(route.getUri()).isEqualTo(URI.create(uri));
         assertThat(route.getPredicates()).singleElement()

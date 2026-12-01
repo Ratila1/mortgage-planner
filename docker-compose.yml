@@ -183,6 +183,7 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?}
       USER_SERVICE_URL: http://user-service:8082
+      APP_USER_SERVICE_BASE_URL: http://user-service:8082
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
       TELEGRAM_POLLING_ENABLED: ${TELEGRAM_POLLING_ENABLED:-false}
@@ -407,6 +408,9 @@ services:
       api-gateway: { condition: service_healthy }
       auth-service: { condition: service_healthy }
       user-service: { condition: service_healthy }
+      loan-service: { condition: service_healthy }
+      mortgage-service: { condition: service_healthy }
+      notification-service: { condition: service_healthy }
       sms-verification-service: { condition: service_healthy }
     environment:
       METRICS_USER: ${METRICS_USER:-prometheus}
