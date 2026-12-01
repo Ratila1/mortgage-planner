@@ -8,10 +8,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -19,12 +20,12 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.time.Clock;
 import java.util.Map;
-import java.util.Optional;
 
 /**
  * Безопасность notification-service (§доступ за шлюзом):
@@ -54,7 +55,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth.anyRequest().hasAuthority("ROLE_SERVICE"))
                 .addFilterBefore(new ServiceTokenFilter(serviceToken, entryPoint),
-                        org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class)
+                        UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(entryPoint));
         return http.build();
     }
@@ -90,11 +91,11 @@ public class SecurityConfig {
     }
 
     private JwtDecoder buildJwtDecoder(String jwkSetUri, String testToken) {
-        if (testToken != null && !testToken.isBlank()) {
-            return new TestJwtDecoder(testToken);
-        }
         if (jwkSetUri != null && !jwkSetUri.isBlank()) {
             return NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
+        }
+        if (testToken != null && !testToken.isBlank()) {
+            return new TestJwtDecoder(testToken);
         }
         throw new IllegalStateException("Neither app.test-token nor spring.security.oauth2.resourceserver.jwt.jwk-set-uri configured");
     }
@@ -108,7 +109,7 @@ public class SecurityConfig {
         return converter;
     }
 
-    static class TestJwtDecoder implements org.springframework.security.oauth2.jwt.JwtDecoder {
+    static class TestJwtDecoder implements JwtDecoder {
         private final String expectedToken;
 
         TestJwtDecoder(String expectedToken) {
@@ -116,11 +117,11 @@ public class SecurityConfig {
         }
 
         @Override
-        public org.springframework.security.oauth2.jwt.Jwt decode(String token) {
+        public Jwt decode(String token) {
             if (!expectedToken.equals(token)) {
-                throw new org.springframework.security.oauth2.jwt.BadJwtException("Invalid test token");
+                throw new BadJwtException("Invalid test token");
             }
-            return org.springframework.security.oauth2.jwt.Jwt.withTokenValue(expectedToken)
+            return Jwt.withTokenValue(expectedToken)
                     .header("alg", "none")
                     .header("typ", "JWT")
                     .claim("sub", "00000000-0000-0000-0000-000000000001")
@@ -129,7 +130,7 @@ public class SecurityConfig {
         }
     }
 
-    static final class ProblemEntryPoint implements org.springframework.security.web.AuthenticationEntryPoint {
+    static final class ProblemEntryPoint implements AuthenticationEntryPoint {
 
         private final ObjectMapper objectMapper;
 
@@ -138,13 +139,13 @@ public class SecurityConfig {
         }
 
         @Override
-        public void commence(jakarta.servlet.http.HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response,
-                             org.springframework.security.core.AuthenticationException ex) throws java.io.IOException {
-            response.setStatus(org.springframework.http.HttpStatus.UNAUTHORIZED.value());
+        public void commence(HttpServletRequest request, HttpServletResponse response,
+                             AuthenticationException ex) throws IOException {
+            response.setStatus(HttpStatus.UNAUTHORIZED.value());
             response.setContentType("application/problem+json");
             response.getWriter().write(new ObjectMapper().writeValueAsString(
                     Map.of("type", "about:blank", "title", "Unauthorized",
-                            "status", org.springframework.http.HttpStatus.UNAUTHORIZED.value(),
+                            "status", HttpStatus.UNAUTHORIZED.value(),
                             "detail", "authentication required: missing or invalid access token",
                             "code", "UNAUTHORIZED")));
         }

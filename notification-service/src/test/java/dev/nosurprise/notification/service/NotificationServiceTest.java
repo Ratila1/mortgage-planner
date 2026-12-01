@@ -13,6 +13,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Optional;
@@ -42,10 +43,14 @@ class NotificationServiceTest {
     @Mock
     StringRedisTemplate redis;
 
+    @Mock
+    ObjectMapper objectMapper;
+
     @Test
     @DisplayName("создаёт уведомление если eventId не существует (идемпотентность)")
     void createIfAbsentNew() {
-        NotificationService service = new NotificationService(notificationRepository, mailTemplateRepository, redis);
+        NotificationService service = new NotificationService(notificationRepository, mailTemplateRepository, redis,
+                objectMapper);
 
         UUID userId = UUID.randomUUID();
         String eventId = UUID.randomUUID().toString();
@@ -63,7 +68,8 @@ class NotificationServiceTest {
     @Test
     @DisplayName("возвращает существующее уведомление при повторном eventId (идемпотентность)")
     void createIfAbsentDuplicate() {
-        NotificationService service = new NotificationService(notificationRepository, mailTemplateRepository, redis);
+        NotificationService service = new NotificationService(notificationRepository, mailTemplateRepository, redis,
+                objectMapper);
 
         UUID userId = UUID.randomUUID();
         String eventId = UUID.randomUUID().toString();
@@ -82,7 +88,8 @@ class NotificationServiceTest {
     @Test
     @DisplayName("возвращает страницу уведомлений пользователя")
     void getUserNotifications() {
-        NotificationService service = new NotificationService(notificationRepository, mailTemplateRepository, redis);
+        NotificationService service = new NotificationService(notificationRepository, mailTemplateRepository, redis,
+                objectMapper);
 
         UUID userId = UUID.randomUUID();
         Notification n1 = new Notification(userId, "evt-1", "t", "Title1", "Body1", "/1");
@@ -100,7 +107,8 @@ class NotificationServiceTest {
     @Test
     @DisplayName("возвращает количество непрочитанных")
     void countUnread() {
-        NotificationService service = new NotificationService(notificationRepository, mailTemplateRepository, redis);
+        NotificationService service = new NotificationService(notificationRepository, mailTemplateRepository, redis,
+                objectMapper);
 
         UUID userId = UUID.randomUUID();
         when(notificationRepository.countByUserIdAndReadFalse(userId)).thenReturn(5L);
@@ -113,7 +121,8 @@ class NotificationServiceTest {
     @Test
     @DisplayName("помечает уведомление как прочитанное")
     void markAsRead() {
-        NotificationService service = new NotificationService(notificationRepository, mailTemplateRepository, redis);
+        NotificationService service = new NotificationService(notificationRepository, mailTemplateRepository, redis,
+                objectMapper);
 
         UUID userId = UUID.randomUUID();
         UUID notificationId = UUID.randomUUID();
@@ -131,7 +140,8 @@ class NotificationServiceTest {
     @Test
     @DisplayName("не помечает чужое уведомление")
     void markAsReadOtherUser() {
-        NotificationService service = new NotificationService(notificationRepository, mailTemplateRepository, redis);
+        NotificationService service = new NotificationService(notificationRepository, mailTemplateRepository, redis,
+                objectMapper);
 
         UUID userId = UUID.randomUUID();
         UUID otherUser = UUID.randomUUID();

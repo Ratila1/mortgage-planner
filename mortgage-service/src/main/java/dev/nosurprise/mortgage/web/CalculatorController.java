@@ -6,11 +6,11 @@ import dev.nosurprise.mortgage.repository.CalculationRepository;
 import dev.nosurprise.mortgage.service.CalculationService;
 import dev.nosurprise.mortgage.web.dto.CalcRequest;
 import dev.nosurprise.mortgage.web.dto.CalcResponse;
+import dev.nosurprise.mortgage.web.dto.LoanSummaryResponse;
+import dev.nosurprise.mortgage.web.dto.ScheduleRowResponse;
 import dev.nosurprise.mortgage.web.dto.StressRequest;
 import dev.nosurprise.mortgage.web.dto.StressResponse;
 import jakarta.validation.Valid;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -38,8 +38,6 @@ import java.util.List;
 @RequestMapping("/api/calc")
 public class CalculatorController {
 
-    private static final Logger log = LoggerFactory.getLogger(CalculatorController.class);
-
     private final CalculationService calculationService;
     private final CalculationRepository calculationRepository;
 
@@ -52,7 +50,6 @@ public class CalculatorController {
     public ResponseEntity<CalcResponse> calculate(
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody CalcRequest request) {
-        log.debug("Received calc request: {}", request);
         String userId = jwt.getSubject();
         CalculationDocument doc = calculationService.create(userId, request);
         return ResponseEntity.ok(toResponse(doc));
@@ -73,7 +70,7 @@ public class CalculatorController {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody StressRequest request) {
         String userId = jwt.getSubject();
-        dev.nosurprise.mortgage.calculator.StressResult result = calculationService.stress(userId, calcId, request);
+        StressResult result = calculationService.stress(userId, calcId, request);
         return ResponseEntity.ok(new StressResponse(
                 result.baseMonthlyPayment(), result.stressedMonthlyPayment(),
                 result.baseTotalInterest(), result.stressedTotalInterest(),
@@ -83,7 +80,7 @@ public class CalculatorController {
     }
 
     @GetMapping
-    public org.springframework.data.domain.Page<CalcResponse> listCalculations(
+    public Page<CalcResponse> listCalculations(
             @AuthenticationPrincipal Jwt jwt,
             @PageableDefault(size = 20) Pageable pageable) {
         String userId = jwt.getSubject();
@@ -92,8 +89,8 @@ public class CalculatorController {
     }
 
     private CalcResponse toResponse(CalculationDocument doc) {
-        List<dev.nosurprise.mortgage.web.dto.ScheduleRowResponse> schedule = doc.getSchedule().stream()
-                .map(r -> new dev.nosurprise.mortgage.web.dto.ScheduleRowResponse(
+        List<ScheduleRowResponse> schedule = doc.getSchedule().stream()
+                .map(r -> new ScheduleRowResponse(
                         r.getMonth(), r.getPayment(), r.getPrincipal(), r.getInterest(),
                         r.getEarlyRepayment(), r.getRemainingBalance()))
                 .toList();
@@ -103,7 +100,7 @@ public class CalculatorController {
                 doc.getMonthlyPayment(), doc.getTotalPayment(), doc.getTotalInterest(),
                 doc.getTotalPrincipal(), doc.getTotalEarlyRepayment(),
                 schedule,
-                new dev.nosurprise.mortgage.web.dto.LoanSummaryResponse(
+                new LoanSummaryResponse(
                         doc.getAmount(), doc.getAnnualRate(), doc.getYears(), doc.getPaymentType()
                 )
         );

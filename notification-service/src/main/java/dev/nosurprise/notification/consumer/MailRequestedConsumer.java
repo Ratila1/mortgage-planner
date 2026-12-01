@@ -1,6 +1,7 @@
 package dev.nosurprise.notification.consumer;
 
 import dev.nosurprise.common.event.MailRequested;
+import dev.nosurprise.notification.config.RabbitConfig;
 import dev.nosurprise.notification.service.MailService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,12 +29,12 @@ public class MailRequestedConsumer {
         this.redis = redis;
     }
 
-    @RabbitListener(queues = "mail.requested.q")
+    @RabbitListener(queues = RabbitConfig.MAIL_REQUESTED_Q)
     public void on(dev.nosurprise.common.event.MailRequested event) {
         if (event == null || event.eventId() == null || event.to() == null
                 || event.subject() == null || event.body() == null) {
             log.warn("Received invalid MailRequested event: missing required fields");
-            return;
+            throw new IllegalArgumentException("invalid MailRequested event");
         }
 
         String key = IDEMPOTENCY_PREFIX + event.eventId();

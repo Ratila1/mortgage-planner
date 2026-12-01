@@ -20,6 +20,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 /**
@@ -101,10 +102,14 @@ class MailRequestedConsumerTest {
         MailService mailServiceMock = mock(MailService.class);
         MailRequestedConsumer consumer = new MailRequestedConsumer(mailServiceMock, mock(StringRedisTemplate.class));
 
-        consumer.on(new MailRequested(null, Instant.now(), MailRequested.SCHEMA_VERSION, "a@b.c", "S", "B"));
-        consumer.on(new MailRequested(UUID.randomUUID(), Instant.now(), MailRequested.SCHEMA_VERSION, null, "S", "B"));
-        consumer.on(new MailRequested(UUID.randomUUID(), Instant.now(), MailRequested.SCHEMA_VERSION, "a@b.c", null, "B"));
-        consumer.on(new MailRequested(UUID.randomUUID(), Instant.now(), MailRequested.SCHEMA_VERSION, "a@b.c", "S", null));
+        assertThatThrownBy(() -> consumer.on(new MailRequested(null, Instant.now(), MailRequested.SCHEMA_VERSION, "a@b.c", "S", "B")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> consumer.on(new MailRequested(UUID.randomUUID(), Instant.now(), MailRequested.SCHEMA_VERSION, null, "S", "B")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> consumer.on(new MailRequested(UUID.randomUUID(), Instant.now(), MailRequested.SCHEMA_VERSION, "a@b.c", null, "B")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> consumer.on(new MailRequested(UUID.randomUUID(), Instant.now(), MailRequested.SCHEMA_VERSION, "a@b.c", "S", null)))
+                .isInstanceOf(IllegalArgumentException.class);
 
         verify(mailServiceMock, never()).send(any());
     }

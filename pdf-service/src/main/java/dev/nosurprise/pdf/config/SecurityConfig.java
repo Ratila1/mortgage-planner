@@ -8,10 +8,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -19,12 +20,12 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.time.Clock;
 import java.util.Map;
-import java.util.Optional;
 
 /**
  * Безопасность pdf-service (§доступ за шлюзом):
@@ -49,7 +50,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth.anyRequest().hasAuthority("ROLE_SERVICE"))
                 .addFilterBefore(new ServiceTokenFilter(serviceToken, entryPoint),
-                        org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class)
+                        UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(entryPoint));
         return http.build();
     }
@@ -85,13 +86,14 @@ public class SecurityConfig {
     }
 
     private JwtDecoder buildJwtDecoder(String jwkSetUri, String testToken) {
-        // Тестовый токен из env — создаём простой декодер, который принимает только этот токен
-        if (testToken != null && !testToken.isBlank()) {
-            return new TestJwtDecoder(testToken);
-        }
-        // Продакшн: JWKS
+        // Продакшн: JWKS имеет приоритет над тестовым токеном, чтобы тестовый
+        // декодер не мог случайно включиться в production-среде.
         if (jwkSetUri != null && !jwkSetUri.isBlank()) {
             return NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
+        }
+        // Тестовый токен из env — только для dev/test, когда JWKS не задан.
+        if (testToken != null && !testToken.isBlank()) {
+            return new TestJwtDecoder(testToken);
         }
         throw new IllegalStateException("Neither app.test-token nor spring.security.oauth2.resourceserver.jwt.jwk-set-uri configured");
     }
@@ -123,7 +125,7 @@ public class SecurityConfig {
         @Override
         public Jwt decode(String token) {
             if (!expectedToken.equals(token)) {
-                throw new org.springframework.security.oauth2.jwt.BadJwtException("Invalid test token");
+                throw new BadJwtException("Invalid test token");
             }
             // Создаём минимальный валидный JWT с sub = test-user
             return Jwt.withTokenValue(expectedToken)
@@ -135,7 +137,7 @@ public class SecurityConfig {
         }
     }
 
-    static final class ProblemEntryPoint implements org.springframework.security.web.AuthenticationEntryPoint {
+    static final class ProblemEntryPoint implements AuthenticationEntryPoint {
 
         private final ObjectMapper objectMapper;
 
@@ -145,12 +147,12 @@ public class SecurityConfig {
 
         @Override
         public void commence(HttpServletRequest request, HttpServletResponse response,
-                             org.springframework.security.core.AuthenticationException ex) throws IOException {
-            response.setStatus(org.springframework.http.HttpStatus.UNAUTHORIZED.value());
+                             AuthenticationException ex) throws IOException {
+            response.setStatus(HttpStatus.UNAUTHORIZED.value());
             response.setContentType("application/problem+json");
             response.getWriter().write(objectMapper.writeValueAsString(
                     Map.of("type", "about:blank", "title", "Unauthorized",
-                            "status", org.springframework.http.HttpStatus.UNAUTHORIZED.value(),
+                            "status", HttpStatus.UNAUTHORIZED.value(),
                             "detail", "authentication required: missing or invalid access token",
                             "code", "UNAUTHORIZED")));
         }
