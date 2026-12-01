@@ -9,8 +9,8 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import java.time.Clock;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(LoanProperties.class)
-@EnableJpaRepositories(basePackages = "dev.nosurprise.common.outbox")
+@EnableConfigurationProperties({LoanProperties.class, ClientConfig.ClientProperties.class})
+@EnableJpaRepositories(basePackages = {"dev.nosurprise.loan", "dev.nosurprise.common.outbox"})
 public class LoanConfig {
 
     @Bean

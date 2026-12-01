@@ -380,6 +380,9 @@ services:
       AUTH_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
       NOTIFICATION_SERVICE_TOKEN: ${SERVICE_TOKEN:?}
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+      MAIL_USER: no-reply@nosurprise.local
       SERVER_PORT: 8093
     expose: ["8093"]
     healthcheck:

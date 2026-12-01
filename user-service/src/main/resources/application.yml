@@ -67,6 +67,7 @@ app:
     token: ${SERVICE_TOKEN:}
   sms-client:
     base-url: ${SMS_CLIENT_BASE_URL:http://localhost:8091}
+    # Secret is optional at startup: SMS calls fail with a clear error if unset (fail-closed at use time).
     service-jwt-secret: ${SMS_CLIENT_SERVICE_JWT_SECRET:${JWT_SECRET:}}
     connect-timeout: 5s
     read-timeout: 10s

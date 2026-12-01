@@ -14,9 +14,10 @@ spring:
       pageable:
         max-page-size: 100
     mongodb:
-      uri: ${MONGODB_URI:mongodb://mongo:27017/nosurprise_pdf}
       gridfs:
         bucket: ${app.pdf.gridfs-bucket:pdfs}
+  mongodb:
+    uri: ${MONGODB_URI:mongodb://mongo:27017/nosurprise_pdf}
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}

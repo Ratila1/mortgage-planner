@@ -1,5 +1,6 @@
 package dev.nosurprise.common.outbox;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -26,7 +27,9 @@ public class OutboxRelay {
     private final int batchSize;
 
     public OutboxRelay(OutboxEventRepository repository, RabbitTemplate rabbit, ObjectMapper objectMapper,
-                       JdbcTemplate jdbc, Clock clock, int maxAttempts, int batchSize) {
+                       JdbcTemplate jdbc, Clock clock,
+                       @Value("${app.outbox.max-attempts:10}") int maxAttempts,
+                       @Value("${app.outbox.batch-size:100}") int batchSize) {
         this.repository = repository;
         this.rabbit = rabbit;
         this.objectMapper = objectMapper;

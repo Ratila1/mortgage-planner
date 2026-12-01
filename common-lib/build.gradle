@@ -21,10 +21,16 @@ repositories {
 dependencies {
     // Spring's ProblemDetail is used by services, but common-lib stays framework-free.
     // Money and ErrorCode have no external dependencies.
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 tasks.withType(JavaCompile).configureEach {
     options.compilerArgs << '-parameters'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
 }
 
 publishing {

@@ -1,11 +1,11 @@
 package dev.nosurprise.mortgage;
 
 import dev.nosurprise.mortgage.calculator.MortgageCalculator;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import tools.jackson.databind.ObjectMapper;
 
 @SpringBootApplication
 @EnableScheduling

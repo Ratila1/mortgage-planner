@@ -12,9 +12,14 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
@@ -25,14 +30,14 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.time.Clock;
+import java.util.List;
 import java.util.Map;
 
 /**
  * Безопасность pdf-service (§доступ за шлюзом):
  * - цепочка с порядком 0: внутренние эндпоинты /api/internal/** — только X-Service-Token;
- * - цепочка с порядком 1: остальное — валидация пользовательского JWT через JWKS (RS256),
- *   userId берётся только из sub токена.
- * - тестовый режим: если задан app.test-token, принимает его как валидный JWT (для dev).
+ * - цепочка с порядком 1: остальное — валидация пользовательского JWT через JWKS (RS256)
+ *   с проверкой issuer и audience; userId берётся только из sub токена.
  * 401/403 — ProblemDetail (RFC 7807) с полем code.
  */
 @Configuration
@@ -58,9 +63,10 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http,
                                     @Value("${spring.security.oauth2.resourceserver.jwt.jwk-set-uri:}") String jwkSetUri,
-                                    @Value("${app.test-token:}") String testToken) throws Exception {
-        
-        JwtDecoder jwtDecoder = buildJwtDecoder(jwkSetUri, testToken);
+                                    @Value("${app.pdf.issuer:}") String issuer,
+                                    @Value("${app.pdf.audience:mortgage-planner}") String audience) throws Exception {
+
+        JwtDecoder jwtDecoder = buildJwtDecoder(jwkSetUri, issuer, audience);
         
         http
                 .csrf(csrf -> csrf.disable())
@@ -85,17 +91,21 @@ public class SecurityConfig {
         return http.build();
     }
 
-    private JwtDecoder buildJwtDecoder(String jwkSetUri, String testToken) {
-        // Продакшн: JWKS имеет приоритет над тестовым токеном, чтобы тестовый
-        // декодер не мог случайно включиться в production-среде.
-        if (jwkSetUri != null && !jwkSetUri.isBlank()) {
-            return NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
+    private JwtDecoder buildJwtDecoder(String jwkSetUri, String issuer, String audience) {
+        if (jwkSetUri == null || jwkSetUri.isBlank()) {
+            throw new IllegalStateException("spring.security.oauth2.resourceserver.jwt.jwk-set-uri must be configured");
         }
-        // Тестовый токен из env — только для dev/test, когда JWKS не задан.
-        if (testToken != null && !testToken.isBlank()) {
-            return new TestJwtDecoder(testToken);
-        }
-        throw new IllegalStateException("Neither app.test-token nor spring.security.oauth2.resourceserver.jwt.jwk-set-uri configured");
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwkSetUri)
+                .jwsAlgorithm(SignatureAlgorithm.RS256)
+                .build();
+        OAuth2TokenValidator<Jwt> issuerValidator = JwtValidators.createDefaultWithIssuer(issuer);
+        OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getAudience() != null
+                && jwt.getAudience().contains(audience)
+                ? OAuth2TokenValidatorResult.success()
+                : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token",
+                        "required audience is missing", null));
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(List.of(issuerValidator, audienceValidator)));
+        return decoder;
     }
 
     private JwtAuthenticationConverter jwtAuthenticationConverter() {
@@ -110,31 +120,6 @@ public class SecurityConfig {
     @Bean
     Clock clock() {
         return Clock.systemUTC();
-    }
-
-    /**
-     * Простой декодер для тестового токена — принимает только один заданный токен.
-     */
-    static class TestJwtDecoder implements JwtDecoder {
-        private final String expectedToken;
-
-        TestJwtDecoder(String expectedToken) {
-            this.expectedToken = expectedToken;
-        }
-
-        @Override
-        public Jwt decode(String token) {
-            if (!expectedToken.equals(token)) {
-                throw new BadJwtException("Invalid test token");
-            }
-            // Создаём минимальный валидный JWT с sub = test-user
-            return Jwt.withTokenValue(expectedToken)
-                    .header("alg", "none")
-                    .header("typ", "JWT")
-                    .claim("sub", "00000000-0000-0000-0000-000000000001")
-                    .claim("roles", new String[]{"ROLE_USER", "ROLE_ADMIN"})
-                    .build();
-        }
     }
 
     static final class ProblemEntryPoint implements AuthenticationEntryPoint {
