@@ -40,7 +40,6 @@ public class MailService {
      * Отправляет письмо на основе события MailRequested.
      * Поддерживает подстановку плейсхолдеров {{key}} в subject/body из data события.
      */
-    @org.springframework.transaction.annotation.Transactional
     public void send(MailRequested event) {
         // MailRequested содержит готовый subject/body — просто отправляем
         sendSimple(event.to(), event.subject(), event.body());
@@ -90,6 +89,9 @@ public class MailService {
         while (matcher.find()) {
             String key = matcher.group(1);
             String replacement = data.getOrDefault(key, "");
+            if (replacement == null) {
+                replacement = "";
+            }
             matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
         }
         matcher.appendTail(sb);

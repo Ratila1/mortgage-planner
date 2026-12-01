@@ -85,13 +85,14 @@ public class SecurityConfig {
     }
 
     private JwtDecoder buildJwtDecoder(String jwkSetUri, String testToken) {
-        // Тестовый токен из env — создаём простой декодер, который принимает только этот токен
-        if (testToken != null && !testToken.isBlank()) {
-            return new TestJwtDecoder(testToken);
-        }
-        // Продакшн: JWKS
+        // Продакшн: JWKS имеет приоритет над тестовым токеном, чтобы тестовый
+        // декодер не мог случайно включиться в production-среде.
         if (jwkSetUri != null && !jwkSetUri.isBlank()) {
             return NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
+        }
+        // Тестовый токен из env — только для dev/test, когда JWKS не задан.
+        if (testToken != null && !testToken.isBlank()) {
+            return new TestJwtDecoder(testToken);
         }
         throw new IllegalStateException("Neither app.test-token nor spring.security.oauth2.resourceserver.jwt.jwk-set-uri configured");
     }

@@ -8,6 +8,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.mongodb.gridfs.GridFsTemplate;
 
 import java.time.Instant;
@@ -99,11 +102,11 @@ class PdfDocumentServiceTest {
 
         PdfDocument doc = new PdfDocument("doc-1", "evt-1", "scenario", "owner-1",
                 "t", "file.pdf", "gridfs-1", "application/pdf", 3, "sha", Instant.now());
-        when(repository.findByOwnerTypeAndOwnerId("scenario", "owner-1"))
-                .thenReturn(List.of(doc));
+        when(repository.findByOwnerTypeAndOwnerId("scenario", "owner-1", org.springframework.data.domain.PageRequest.of(0, 20)))
+                .thenReturn(new PageImpl<>(List.of(doc)));
 
-        List<PdfDocument> result = service.findByOwner("scenario", "owner-1");
+        Page<PdfDocument> result = service.findByOwner("scenario", "owner-1", org.springframework.data.domain.PageRequest.of(0, 20));
 
-        assertThat(result).hasSize(1).containsExactly(doc);
+        assertThat(result.getContent()).hasSize(1).containsExactly(doc);
     }
 }

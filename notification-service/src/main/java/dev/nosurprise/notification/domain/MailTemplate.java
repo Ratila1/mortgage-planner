@@ -13,7 +13,7 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "mail_templates", indexes = {
-        @Index(name = "idx_mail_templates_code", columnList = "code", unique = true)
+        @Index(name = "idx_mail_templates_code_locale", columnList = "code, locale", unique = true)
 })
 public class MailTemplate {
 
@@ -21,7 +21,7 @@ public class MailTemplate {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(name = "code", nullable = false, unique = true, length = 100)
+    @Column(name = "code", nullable = false, length = 100)
     private String code;
 
     @Column(name = "subject", nullable = false, length = 255)

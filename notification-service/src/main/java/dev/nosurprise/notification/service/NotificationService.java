@@ -6,6 +6,7 @@ import dev.nosurprise.notification.repository.MailTemplateRepository;
 import dev.nosurprise.notification.repository.NotificationRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,7 +45,11 @@ public class NotificationService {
         if (notificationRepository.existsByEventId(notification.getEventId())) {
             return notificationRepository.findByEventId(notification.getEventId()).orElseThrow();
         }
-        return notificationRepository.save(notification);
+        try {
+            return notificationRepository.save(notification);
+        } catch (DataIntegrityViolationException ex) {
+            return notificationRepository.findByEventId(notification.getEventId()).orElseThrow();
+        }
     }
 
     /** Лента уведомлений пользователя с пагинацией. */
@@ -75,8 +80,15 @@ public class NotificationService {
         String key = TEMPLATE_CACHE_PREFIX + code + ":" + locale;
         String cached = redis.opsForValue().get(key);
         if (cached != null) {
-            // Десериализация простая — в реальности нужен JSON, но для простоты храним ID
-            return mailTemplateRepository.findById(UUID.fromString(cached));
+            try {
+                Optional<MailTemplate> found = mailTemplateRepository.findById(UUID.fromString(cached));
+                if (found.isPresent()) {
+                    return found;
+                }
+                redis.delete(key);
+            } catch (IllegalArgumentException ex) {
+                redis.delete(key);
+            }
         }
         return mailTemplateRepository.findByCodeAndLocale(code, locale)
                 .map(t -> {

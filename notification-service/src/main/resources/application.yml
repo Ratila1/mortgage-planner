@@ -17,6 +17,10 @@ spring:
       maximum-pool-size: 10
   jpa:
     open-in-view: false
+  data:
+    web:
+      pageable:
+        max-page-size: 100
     hibernate:
       ddl-auto: validate
     properties:

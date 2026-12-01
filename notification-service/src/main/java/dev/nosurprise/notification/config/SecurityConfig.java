@@ -90,11 +90,11 @@ public class SecurityConfig {
     }
 
     private JwtDecoder buildJwtDecoder(String jwkSetUri, String testToken) {
-        if (testToken != null && !testToken.isBlank()) {
-            return new TestJwtDecoder(testToken);
-        }
         if (jwkSetUri != null && !jwkSetUri.isBlank()) {
             return NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
+        }
+        if (testToken != null && !testToken.isBlank()) {
+            return new TestJwtDecoder(testToken);
         }
         throw new IllegalStateException("Neither app.test-token nor spring.security.oauth2.resourceserver.jwt.jwk-set-uri configured");
     }

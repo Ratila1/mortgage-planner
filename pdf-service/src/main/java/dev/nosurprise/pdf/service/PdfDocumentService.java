@@ -3,8 +3,11 @@ package dev.nosurprise.pdf.service;
 import dev.nosurprise.pdf.domain.PdfDocument;
 import dev.nosurprise.pdf.repository.PdfDocumentRepository;
 import org.bson.types.ObjectId;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.gridfs.GridFsResource;
 import org.springframework.data.mongodb.gridfs.GridFsTemplate;
 import org.springframework.stereotype.Service;
@@ -56,18 +59,28 @@ public class PdfDocumentService {
 
         String sha256 = sha256(pdfBytes);
         String documentId = UUID.randomUUID().toString();
-        ObjectId fileId = gridFsTemplate.store(
-                new ByteArrayInputStream(pdfBytes), fileName, "application/pdf",
-                java.util.Map.of(
-                        "eventId", eventId,
-                        "ownerType", ownerType,
-                        "ownerId", ownerId,
-                        "template", template,
-                        "fileName", fileName,
-                        "contentType", "application/pdf",
-                        "sizeBytes", (long) pdfBytes.length,
-                        "sha256", sha256,
-                        "createdAt", Instant.now(clock)));
+        ObjectId fileId;
+        try {
+            fileId = gridFsTemplate.store(
+                    new ByteArrayInputStream(pdfBytes), fileName, "application/pdf",
+                    java.util.Map.of(
+                            "eventId", eventId,
+                            "ownerType", ownerType,
+                            "ownerId", ownerId,
+                            "template", template,
+                            "fileName", fileName,
+                            "contentType", "application/pdf",
+                            "sizeBytes", (long) pdfBytes.length,
+                            "sha256", sha256,
+                            "createdAt", Instant.now(clock)));
+        } catch (RuntimeException ex) {
+            // Повторная доставка могла опередить проверку existsByEventId.
+            PdfDocument existing = repository.findByEventId(eventId).orElse(null);
+            if (existing != null) {
+                return existing;
+            }
+            throw ex;
+        }
 
         PdfDocument document = new PdfDocument(
                 documentId,
@@ -81,7 +94,13 @@ public class PdfDocumentService {
                 pdfBytes.length,
                 sha256,
                 Instant.now(clock));
-        return repository.save(document);
+        try {
+            return repository.save(document);
+        } catch (DuplicateKeyException ex) {
+            // Уникальный индекс eventId сработал на параллельной вставке.
+            return repository.findByEventId(eventId)
+                    .orElseThrow(() -> new IllegalStateException("eventId exists but document not found: " + eventId));
+        }
     }
 
     /** Находит метаданные по pdfId (GridFS ObjectId в строке). */
@@ -95,9 +114,15 @@ public class PdfDocumentService {
         return repository.existsByEventId(eventId);
     }
 
-    /** Список метаданных по ownerType + ownerId. */
-    public List<PdfDocument> findByOwner(String ownerType, String ownerId) {
-        return repository.findByOwnerTypeAndOwnerId(ownerType, ownerId);
+    /** Находит метаданные по eventId (для повторной публикации pdf.ready). */
+    public PdfDocument findByEventId(String eventId) {
+        return repository.findByEventId(eventId)
+                .orElseThrow(() -> new PdfNotFoundException("pdf not found by eventId: " + eventId));
+    }
+
+    /** Список метаданных по ownerType + ownerId (с пагинацией). */
+    public Page<PdfDocument> findByOwner(String ownerType, String ownerId, Pageable pageable) {
+        return repository.findByOwnerTypeAndOwnerId(ownerType, ownerId, pageable);
     }
 
     /** Отдаёт GridFS-ресурс файла по pdfId. */

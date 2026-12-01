@@ -33,7 +33,7 @@ public class MailRequestedConsumer {
         if (event == null || event.eventId() == null || event.to() == null
                 || event.subject() == null || event.body() == null) {
             log.warn("Received invalid MailRequested event: missing required fields");
-            return;
+            throw new IllegalArgumentException("invalid MailRequested event");
         }
 
         String key = IDEMPOTENCY_PREFIX + event.eventId();

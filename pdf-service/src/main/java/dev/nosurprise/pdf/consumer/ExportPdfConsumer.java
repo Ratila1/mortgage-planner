@@ -44,46 +44,49 @@ public class ExportPdfConsumer {
     public void on(ExportPdfRequested event) {
         validate(event);
 
-        // Идемпотентность: если уже есть метаданные с таким eventId — событие
-        // было обработано ранее, повторная доставка не создаёт дубль.
+        // Идемпотентность: если метаданные уже есть — не генерируем PDF повторно,
+        // но гарантируем публикацию pdf.ready (могла потеряться при сбое).
+        dev.nosurprise.pdf.domain.PdfDocument saved;
         if (documentService.existsByEventId(event.eventId().toString())) {
-            log.info("pdf export event {} already processed, skipping", event.eventId());
-            return;
+            log.info("pdf export event {} already processed, re-publishing pdf.ready", event.eventId());
+            saved = documentService.findByEventId(event.eventId().toString());
+        } else {
+            try {
+                byte[] pdf = pdfGenerator.generate(event, List.of());
+                String fileName = "document-" + event.eventId() + ".pdf";
+                saved = documentService.save(
+                        event.eventId().toString(),
+                        event.ownerType(),
+                        event.ownerId().toString(),
+                        event.template(),
+                        fileName,
+                        pdf);
+            } catch (RuntimeException ex) {
+                log.error("failed to process pdf export event {}", event.eventId(), ex);
+                throw ex;
+            }
         }
 
-        try {
-            byte[] pdf = pdfGenerator.generate(event, List.of());
-            String fileName = "document-" + event.eventId() + ".pdf";
-            dev.nosurprise.pdf.domain.PdfDocument saved = documentService.save(
-                    event.eventId().toString(),
-                    event.ownerType(),
-                    event.ownerId().toString(),
-                    event.template(),
-                    fileName,
-                    pdf);
-
-            UUID pdfId = UUID.fromString(saved.id());
-            pdfReadyPublisher.publish(new PdfReady(
-                    UUID.randomUUID(),
-                    event.occurredAt(),
-                    PdfReady.SCHEMA_VERSION,
-                    pdfId,
-                    event.ownerType(),
-                    event.ownerId(),
-                    event.template(),
-                    fileName,
-                    saved.sizeBytes(),
-                    saved.sha256(),
-                    saved.contentType()));
-        } catch (RuntimeException ex) {
-            log.error("failed to process pdf export event {}", event.eventId(), ex);
-            throw ex;
-        }
+        String fileName = saved.fileName();
+        UUID pdfId = UUID.fromString(saved.id());
+        pdfReadyPublisher.publish(new PdfReady(
+                UUID.randomUUID(),
+                event.occurredAt(),
+                PdfReady.SCHEMA_VERSION,
+                pdfId,
+                saved.ownerType(),
+                event.ownerId(),
+                saved.template(),
+                fileName,
+                saved.sizeBytes(),
+                saved.sha256(),
+                saved.contentType()));
     }
 
     private void validate(ExportPdfRequested event) {
         if (event == null || event.eventId() == null || event.ownerId() == null
-                || event.ownerType() == null || event.template() == null) {
+                || event.ownerType() == null || event.template() == null
+                || event.occurredAt() == null || event.fileName() == null) {
             throw new IllegalArgumentException("invalid ExportPdfRequested event");
         }
     }

@@ -2,7 +2,6 @@ package dev.nosurprise.notification.consumer;
 
 import dev.nosurprise.common.event.OfferRateChanged;
 import dev.nosurprise.notification.domain.Notification;
-import dev.nosurprise.notification.service.MailService;
 import dev.nosurprise.notification.service.NotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,22 +23,20 @@ public class OfferRateChangedConsumer {
     static final String IDEMPOTENCY_PREFIX = "offer:rate:changed:";
 
     private final NotificationService notificationService;
-    private final MailService mailService;
     private final StringRedisTemplate redis;
 
     public OfferRateChangedConsumer(NotificationService notificationService,
-                                    MailService mailService,
                                     StringRedisTemplate redis) {
         this.notificationService = notificationService;
-        this.mailService = mailService;
         this.redis = redis;
     }
 
     @RabbitListener(queues = "offer.rate.changed.q")
     public void on(OfferRateChanged event) {
-        if (event == null || event.eventId() == null) {
+        if (event == null || event.eventId() == null || event.offerId() == null
+                || event.oldRate() == null || event.newRate() == null) {
             log.warn("Received invalid OfferRateChanged event");
-            return;
+            throw new IllegalArgumentException("invalid OfferRateChanged event");
         }
 
         String key = IDEMPOTENCY_PREFIX + event.eventId();
