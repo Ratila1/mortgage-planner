@@ -24,11 +24,19 @@ public class UserServiceClient {
     public UserServiceClient(@Value("${app.notification.user-service.base-url}") String baseUrl,
                              @Value("${app.notification.user-service.timeout:5s}") Duration timeout,
                              @Value("${app.notification.service-token}") String serviceToken) {
+        this(buildRestClient(baseUrl, timeout, serviceToken));
+    }
+
+    UserServiceClient(RestClient restClient) {
+        this.restClient = restClient;
+    }
+
+    private static RestClient buildRestClient(String baseUrl, Duration timeout, String serviceToken) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout((int) timeout.toMillis());
         factory.setReadTimeout((int) timeout.toMillis());
 
-        this.restClient = RestClient.builder()
+        return RestClient.builder()
                 .baseUrl(baseUrl)
                 .defaultHeader("Content-Type", "application/json")
                 .defaultHeader("X-Service-Token", serviceToken)

@@ -23,6 +23,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -104,8 +105,8 @@ class MailServiceTest {
     void smtpErrorThrows() throws Exception {
         when(mailSender.createMimeMessage()).thenReturn(mimeMessage);
         when(new MimeMessageHelper(mimeMessage, true, "UTF-8")).thenReturn(helper);
-        when(mailSender.send(any(MimeMessage.class)))
-                .thenThrow(new MessagingException("smtp down"));
+        doThrow(new MessagingException("smtp down"))
+                .when(mailSender).send(any(MimeMessage.class));
 
         MailRequested event = new MailRequested(
                 UUID.randomUUID(), Instant.now(), MailRequested.SCHEMA_VERSION,
