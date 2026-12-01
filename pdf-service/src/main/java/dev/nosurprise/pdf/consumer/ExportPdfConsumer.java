@@ -2,6 +2,7 @@ package dev.nosurprise.pdf.consumer;
 
 import dev.nosurprise.common.event.ExportPdfRequested;
 import dev.nosurprise.common.event.PdfReady;
+import dev.nosurprise.pdf.config.RabbitConfig;
 import dev.nosurprise.pdf.generator.PdfGenerator;
 import dev.nosurprise.pdf.publisher.PdfReadyPublisher;
 import dev.nosurprise.pdf.service.PdfDocumentService;
@@ -10,7 +11,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -40,7 +40,7 @@ public class ExportPdfConsumer {
         this.pdfReadyPublisher = pdfReadyPublisher;
     }
 
-    @RabbitListener(queues = "export.pdf.q")
+    @RabbitListener(queues = RabbitConfig.EXPORT_PDF_Q)
     public void on(ExportPdfRequested event) {
         validate(event);
 
@@ -53,7 +53,7 @@ public class ExportPdfConsumer {
         } else {
             try {
                 byte[] pdf = pdfGenerator.generate(event, List.of());
-                String fileName = "document-" + event.eventId() + ".pdf";
+                String fileName = event.fileName();
                 saved = documentService.save(
                         event.eventId().toString(),
                         event.ownerType(),

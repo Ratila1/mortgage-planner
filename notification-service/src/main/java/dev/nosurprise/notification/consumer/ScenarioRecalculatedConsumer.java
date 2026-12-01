@@ -1,6 +1,7 @@
 package dev.nosurprise.notification.consumer;
 
 import dev.nosurprise.common.event.ScenarioRecalculated;
+import dev.nosurprise.notification.config.RabbitConfig;
 import dev.nosurprise.notification.domain.Notification;
 import dev.nosurprise.notification.client.UserServiceClient;
 import dev.nosurprise.notification.service.MailService;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -41,7 +43,7 @@ public class ScenarioRecalculatedConsumer {
         this.redis = redis;
     }
 
-    @RabbitListener(queues = "scenario.recalculated.q")
+    @RabbitListener(queues = RabbitConfig.SCENARIO_RECALCULATED_Q)
     public void on(ScenarioRecalculated event) {
         if (event == null || event.eventId() == null || event.userId() == null
                 || event.scenarioId() == null || event.oldRate() == null
@@ -77,9 +79,9 @@ public class ScenarioRecalculatedConsumer {
             notificationService.createIfAbsent(notification);
 
             // Отправляем email пользователю (email получаем из user-service).
-            java.util.Optional<String> emailOpt = userServiceClient.getUserEmail(event.userId());
+            Optional<String> emailOpt = userServiceClient.getUserEmail(event.userId());
             if (emailOpt.isPresent()) {
-                java.util.Map<String, String> data = new java.util.HashMap<>();
+                Map<String, String> data = new HashMap<>();
                 data.put("scenarioId", event.scenarioId().toString());
                 data.put("oldRate", String.format("%.2f", event.oldRate()));
                 data.put("oldMonthlyPayment", String.format("%.2f", event.oldMonthlyPayment()));

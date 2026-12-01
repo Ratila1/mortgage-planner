@@ -49,6 +49,11 @@ app:
     issuer: ${AUTH_ISSUER:}
     audience: ${AUTH_AUDIENCE:mortgage-planner}
 
+logging:
+  structured:
+    format:
+      console: ecs
+
 springdoc:
   api-docs:
     path: /v3/api-docs

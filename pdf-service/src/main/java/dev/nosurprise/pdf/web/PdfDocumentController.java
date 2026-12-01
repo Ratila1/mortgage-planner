@@ -37,8 +37,8 @@ public class PdfDocumentController {
 
     @GetMapping("/{pdfId}")
     public ResponseEntity<Resource> download(@PathVariable String pdfId) {
-        GridFsResource resource = documentService.getResource(pdfId);
         PdfDocument document = documentService.findById(pdfId);
+        GridFsResource resource = documentService.getResource(document);
         ContentDisposition disposition = ContentDisposition.attachment()
                 .filename(document.fileName(), java.nio.charset.StandardCharsets.UTF_8)
                 .build();

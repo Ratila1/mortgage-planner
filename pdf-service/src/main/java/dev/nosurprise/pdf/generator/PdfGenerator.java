@@ -11,15 +11,12 @@ import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
 import dev.nosurprise.common.event.ExportPdfRequested;
-import dev.nosurprise.common.event.PdfReady;
 
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
-import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 

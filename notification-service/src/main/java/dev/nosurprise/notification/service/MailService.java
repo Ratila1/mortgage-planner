@@ -6,10 +6,12 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -30,7 +32,7 @@ public class MailService {
 
     public MailService(JavaMailSender mailSender,
                        NotificationService notificationService,
-                       @org.springframework.beans.factory.annotation.Value("${spring.mail.username:}") String fromAddress) {
+                       @Value("${spring.mail.username:}") String fromAddress) {
         this.mailSender = mailSender;
         this.notificationService = notificationService;
         this.fromAddress = fromAddress;
@@ -50,7 +52,7 @@ public class MailService {
      * Плейсхолдеры {{key}} заменяются на значения из data.
      */
     public void sendFromTemplate(String to, String templateCode, String locale,
-                                 java.util.Map<String, String> data) {
+                                 Map<String, String> data) {
         Optional<MailTemplate> templateOpt = notificationService.getTemplate(templateCode, locale);
         if (templateOpt.isEmpty()) {
             log.warn("Mail template not found: code={}, locale={}", templateCode, locale);
@@ -73,14 +75,14 @@ public class MailService {
             helper.setSubject(subject);
             helper.setText(body, false); // plain text
             mailSender.send(message);
-            log.info("Email sent to {} with subject: {}", to, subject);
+            log.info("Email sent to {}", to);
         } catch (MessagingException ex) {
             log.error("Failed to send email to {}: {}", to, ex.getMessage(), ex);
             throw new MailSendException("Failed to send email to " + to, ex);
         }
     }
 
-    private static String replacePlaceholders(String text, java.util.Map<String, String> data) {
+    private static String replacePlaceholders(String text, Map<String, String> data) {
         if (text == null || data == null || data.isEmpty()) {
             return text;
         }

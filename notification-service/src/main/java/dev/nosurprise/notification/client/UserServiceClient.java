@@ -1,5 +1,6 @@
 package dev.nosurprise.notification.client;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -16,11 +17,13 @@ import java.util.UUID;
 @Component
 public class UserServiceClient {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(UserServiceClient.class);
+
     private final RestClient restClient;
 
-    public UserServiceClient(@org.springframework.beans.factory.annotation.Value("${app.notification.user-service.base-url}") String baseUrl,
-                             @org.springframework.beans.factory.annotation.Value("${app.notification.user-service.timeout:5s}") Duration timeout,
-                             @org.springframework.beans.factory.annotation.Value("${app.notification.service-token}") String serviceToken) {
+    public UserServiceClient(@Value("${app.notification.user-service.base-url}") String baseUrl,
+                             @Value("${app.notification.user-service.timeout:5s}") Duration timeout,
+                             @Value("${app.notification.service-token}") String serviceToken) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout((int) timeout.toMillis());
         factory.setReadTimeout((int) timeout.toMillis());
@@ -49,6 +52,7 @@ public class UserServiceClient {
             Object email = body.get("email");
             return email == null ? Optional.empty() : Optional.of(email.toString());
         } catch (Exception ex) {
+            log.warn("user-service call failed for user {}", userId, ex);
             return Optional.empty();
         }
     }
