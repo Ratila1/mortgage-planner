@@ -1,6 +1,6 @@
 package dev.nosurprise.loan.application;
 
-import dev.nosurprise.customer.ProfileView;
+import dev.nosurprise.common.profile.ProfileView;
 import dev.nosurprise.loan.calc.LoanQuote;
 import dev.nosurprise.loan.application.state.LoanState;
 import dev.nosurprise.loan.application.state.LoanStateMetrics;

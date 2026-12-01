@@ -1,7 +1,7 @@
 package dev.nosurprise.loan.application;
 
-import dev.nosurprise.customer.ProfileView;
-import dev.nosurprise.customer.Sex;
+import dev.nosurprise.common.profile.ProfileView;
+import dev.nosurprise.common.profile.Sex;
 import dev.nosurprise.loan.calc.LoanQuote;
 import dev.nosurprise.loan.calc.LoanQuoteCalculator;
 

@@ -47,22 +47,113 @@ services:
       timeout: 5s
       retries: 10
 
-  mailpit:   # локальный SMTP + веб-интерфейс для писем подтверждения: http://localhost:8025
+  mailpit:   # local SMTP + web UI for confirmation letters: http://localhost:8025
     image: axllent/mailpit:latest
     environment:
-      MP_SMTP_DISABLE_RDNS: "true"   # без reverse DNS письма уходят сразу, а не через ~10 с
+      MP_SMTP_DISABLE_RDNS: "true"
     ports: ["1025:1025", "8025:8025"]
 
-  backend:
-    build: ./backend
+  # Edge: routes /api, /oauth2 and /login/oauth2 to auth, user or core and validates the RS256 JWT.
+  api-gateway:
+    build: ./api-gateway
+    environment:
+      AUTH_URI: http://auth-service:8081
+      USER_URI: http://user-service:8082
+      CORE_URI: http://core:8080
+      JWKS_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
+      JWT_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-nosurprise-api}
+      METRICS_USER: ${METRICS_USER:-prometheus}
+      METRICS_PASSWORD: ${METRICS_PASSWORD:-}
+    expose: ["8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+
+  auth-service:
+    build: ./auth-service
     depends_on:
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    environment:
+      USER_SERVICE_URL: http://user-service:8082
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?}
+      JWT_KEY_DIR: /data/jwt
+      JWT_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-nosurprise-api}
+      JWT_ALLOW_GENERATED_KEYS: ${JWT_ALLOW_GENERATED_KEYS:-true}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+      REDIS_HOST: redis
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      METRICS_USER: ${METRICS_USER:-prometheus}
+      METRICS_PASSWORD: ${METRICS_PASSWORD:-}
+    volumes:
+      - jwtkeys:/data/jwt
+    expose: ["8081"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8081'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 40s
+
+  user-service:
+    build: ./user-service
+    depends_on:
+      db-init: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    environment:
+      POSTGRES_URL: jdbc:postgresql://postgres:5432/nosurprise_user
+      POSTGRES_USER: ${POSTGRES_USER:-nosurprise}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      JWKS_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
+      JWT_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-nosurprise-api}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?}
+      APP_ADMIN_EMAIL: ${APP_ADMIN_EMAIL:-admin@nosurprise.local}
+      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+      REDIS_HOST: redis
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      SMS_CLIENT_BASE_URL: http://sms-verification-service:8091
+      SMS_CLIENT_SERVICE_JWT_SECRET: ${JWT_SECRET}
+      METRICS_USER: ${METRICS_USER:-prometheus}
+      METRICS_PASSWORD: ${METRICS_PASSWORD:-}
+    expose: ["8082"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8082'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 40s
+
+  # Core: former monolith; serves loan, mortgage (calc/scenario/offer/pdf) and notification.
+  core:
+    build: ./backend
+    container_name: core
+    depends_on:
+      db-init: { condition: service_completed_successfully }
       postgres: { condition: service_healthy }
       mongo: { condition: service_healthy }
       redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
       sms-verification-service: { condition: service_healthy }
     environment:
-      POSTGRES_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-nosurprise}
+      POSTGRES_URL: jdbc:postgresql://postgres:5432/nosurprise_core
       POSTGRES_USER: ${POSTGRES_USER:-nosurprise}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       MONGODB_URI: mongodb://mongo:27017/nosurprise
@@ -71,21 +162,19 @@ services:
       RABBITMQ_USER: ${RABBITMQ_USER:-guest}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       MAIL_HOST: mailpit
-      JWT_SECRET: ${JWT_SECRET:?}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
-      APP_ADMIN_EMAIL: ${APP_ADMIN_EMAIL:-admin@nosurprise.local}
-      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-}
+      APP_MAIL_FROM: ${APP_MAIL_FROM:-noreply@nosurprise.dev}
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
-      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      JWKS_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
+      JWT_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-nosurprise-api}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?}
+      USER_SERVICE_URL: http://user-service:8082
       METRICS_USER: ${METRICS_USER:-prometheus}
       METRICS_PASSWORD: ${METRICS_PASSWORD:-}
       SPRING_RABBITMQ_PUBLISHER_CONFIRM_TYPE: correlated
       SMS_CLIENT_BASE_URL: http://sms-verification-service:8091
       SMS_CLIENT_SERVICE_JWT_SECRET: ${JWT_SECRET}
-      SERVICE_TOKEN: ${SERVICE_TOKEN:?}
     expose: ["8080"]
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
@@ -126,7 +215,9 @@ services:
       RABBITMQ_USER: ${RABBITMQ_USER:-guest}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?}
-      MAIN_BACKEND_URL: http://backend:8080
+      # Two backends: phones/profiles live in User, signature completion in core.
+      USER_SERVICE_URL: http://user-service:8082
+      CORE_SERVICE_URL: http://core:8080
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
       TELEGRAM_POLLING_ENABLED: ${TELEGRAM_POLLING_ENABLED:-false}
@@ -151,7 +242,7 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?}
       PGDATABASE: ${POSTGRES_DB:-nosurprise}
     command: >
-      sh -c "for db in nosurprise_bureau nosurprise_scoring; do
+      sh -c "for db in nosurprise_core nosurprise_user nosurprise_bureau nosurprise_scoring; do
       psql -tAc \"SELECT 1 FROM pg_database WHERE datname = '$$db'\" | grep -q 1
       || psql -c \"CREATE DATABASE $$db\" || exit 1; done"
     restart: "no"
@@ -160,13 +251,15 @@ services:
     build: ./credit-bureau
     depends_on:
       db-init: { condition: service_completed_successfully }
+      core: { condition: service_healthy }
       mongo: { condition: service_healthy }
       redis: { condition: service_healthy }
     environment:
       BUREAU_DB_URL: jdbc:postgresql://postgres:5432/nosurprise_bureau
       BUREAU_DB_USER: ${POSTGRES_USER:-nosurprise}
       BUREAU_DB_PASSWORD: ${POSTGRES_PASSWORD:?}
-      LOOKUP_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-nosurprise}
+      # The bureau_applicant_lookup VIEW is created by core migrations in nosurprise_core.
+      LOOKUP_DB_URL: jdbc:postgresql://postgres:5432/nosurprise_core
       LOOKUP_DB_USER: ${LOOKUP_DB_USER:-${POSTGRES_USER:-nosurprise}}
       LOOKUP_DB_PASSWORD: ${LOOKUP_DB_PASSWORD:-${POSTGRES_PASSWORD:?}}
       MONGODB_URI: mongodb://mongo:27017/nosurprise
@@ -187,6 +280,7 @@ services:
     depends_on:
       db-init: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
+      core: { condition: service_healthy }
     environment:
       POLICY_DB_URL: jdbc:postgresql://postgres:5432/nosurprise_scoring
       POLICY_DB_USER: ${POSTGRES_USER:-nosurprise}
@@ -194,7 +288,9 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-guest}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
-      JWT_SECRET: ${JWT_SECRET:?}
+      JWKS_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
+      JWT_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-nosurprise-api}
     expose: ["8092"]
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8092'"]
@@ -206,7 +302,7 @@ services:
   frontend:
     build: ./frontend
     depends_on:
-      backend: { condition: service_healthy }
+      api-gateway: { condition: service_healthy }
       sms-verification-service: { condition: service_healthy }
     ports: ["8080:80"]
 
@@ -219,7 +315,10 @@ services:
   prometheus:
     image: prom/prometheus:latest
     depends_on:
-      backend: { condition: service_healthy }
+      api-gateway: { condition: service_healthy }
+      auth-service: { condition: service_healthy }
+      user-service: { condition: service_healthy }
+      core: { condition: service_healthy }
       sms-verification-service: { condition: service_healthy }
     environment:
       METRICS_USER: ${METRICS_USER:-prometheus}
@@ -247,3 +346,4 @@ services:
 volumes:
   pgdata:
   mongodata:
+  jwtkeys:

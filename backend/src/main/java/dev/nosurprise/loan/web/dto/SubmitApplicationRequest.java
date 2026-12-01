@@ -1,6 +1,6 @@
 package dev.nosurprise.loan.web.dto;
 
-import dev.nosurprise.customer.web.dto.ProfileRequest;
+import dev.nosurprise.loan.web.dto.ProfileRequest;
 import dev.nosurprise.loan.application.SubmitCommand;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;

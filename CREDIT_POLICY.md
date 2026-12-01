@@ -240,8 +240,8 @@ SUBMITTED → APPROVED → ACTIVE ──(due_date прошла)──→ OVERDUE
 - Spring Boot 4.0.9, Java 25, порт 8092, context path `/credit-policy`; снаружи — только через nginx `/credit-policy/`.
 - Своя БД `nosurprise_scoring` (Flyway). **В базу монолита и Mongo не ходит**: все данные приходят в событии.
 - RabbitMQ: читает `loan.scoring.requested`, публикует `loan.scoring.completed`.
-- Аутентификация админского API — JWT монолита (HS256, общий `JWT_SECRET`, claim `roles`), нужна роль `ADMIN`.
-  Монолит запросы админки к credit-policy не проксирует.
+- Аутентификация админского API — access-токен auth-service (RS256, проверка по JWKS с `iss`/`aud`, claim `roles`),
+  нужна роль `ADMIN`. Gateway не проксирует админские запросы credit-policy: nginx ведёт `/credit-policy/` напрямую.
 
 ### 7.1 Таблицы (`V1__credit_policy.sql`)
 
@@ -351,7 +351,8 @@ VIEW `bureau_applicant_lookup` включает `OVERDUE` (миграция мо
 
 - `docker-compose.yml`: сервис `credit-policy`; `db-init` создаёт `nosurprise_scoring`.
 - nginx: `location /credit-policy/` → `credit-policy:8092` (через resolver, как бюро).
-- Переменные: `JWT_SECRET` (общий), `RABBITMQ_*`, `POLICY_DB_*`.
+- Переменные: `JWKS_URI`, `JWT_ISSUER`, `JWT_AUDIENCE` (RS256-проверка access-токена), `RABBITMQ_*`, `POLICY_DB_*`.
+  `JWT_SECRET`/`app.policy.jwt-secret` удалены: HS256 больше не используется.
 
 ## 12. Тесты
 

@@ -1,0 +1,84 @@
+spring:
+  application:
+    name: api-gateway
+  threads:
+    virtual:
+      enabled: true
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # nginx is the only client of the gateway (the port is not published): trust its
+          # X-Forwarded-* headers so X-Forwarded-Proto reaches auth and the refresh cookie gets Secure.
+          trusted-proxies: '${TRUSTED_PROXIES:172\.\d+\.\d+\.\d+}'
+          routes:
+            # Order matters: the first matching route wins.
+            - id: auth
+              uri: ${AUTH_URI:http://auth-service:8081}
+              predicates:
+                - Path=/api/auth/**,/oauth2/**,/login/oauth2/**
+            - id: user-me
+              uri: ${USER_URI:http://user-service:8082}
+              predicates:
+                - Path=/api/me,/api/me/**
+            - id: core-credit-history
+              uri: ${CORE_URI:http://core:8080}
+              predicates:
+                - Path=/api/admin/users/{id}/credit-history
+            - id: user-admin
+              uri: ${USER_URI:http://user-service:8082}
+              predicates:
+                - Path=/api/admin/users,/api/admin/users/**
+            - id: core-admin
+              uri: ${CORE_URI:http://core:8080}
+              predicates:
+                - Path=/api/admin/loan-applications/**,/api/admin/loan-types/**,/api/admin/credit-history/**,/api/admin/loan-state-metrics/**,/api/admin/offers/**
+            - id: core-loans
+              uri: ${CORE_URI:http://core:8080}
+              predicates:
+                - Path=/api/loans/**,/api/loan-types,/api/admin/**
+            - id: core-mortgage
+              uri: ${CORE_URI:http://core:8080}
+              predicates:
+                - Path=/api/calc/**,/api/scenarios/**,/api/offers
+            - id: core-notifications
+              uri: ${CORE_URI:http://core:8080}
+              predicates:
+                - Path=/api/notifications/**
+            - id: core-fallback
+              uri: ${CORE_URI:http://core:8080}
+              predicates:
+                - Path=/api/**
+          httpclient:
+            connect-timeout: 1000
+            response-timeout: 30s
+          default-filters:
+            # POST is never retried; GET gets one retry, and only on a connection error.
+            - name: Retry
+              args:
+                retries: 1
+                methods: GET
+                exceptions: java.io.IOException
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWKS_URI:http://auth-service:8081/api/auth/.well-known/jwks.json}
+
+server:
+  port: ${SERVER_PORT:8080}
+  forward-headers-strategy: framework
+
+app:
+  jwt:
+    issuer: ${JWT_ISSUER:nosurprise-auth}
+    audience: ${JWT_AUDIENCE:nosurprise-api}
+  metrics:
+    user: ${METRICS_USER:}
+    password: ${METRICS_PASSWORD:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus

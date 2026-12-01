@@ -52,8 +52,10 @@
 
 ```bash
 cp .env.example .env
-# JWT_SECRET обязателен: без него compose не поднимется (§7)
-# openssl rand -base64 48  или PowerShell: [Convert]::ToBase64String((1..48 | %{Get-Random -Max 256}))
+# SERVICE_TOKEN обязателен: без него compose не поднимется (внутренний контур).
+# JWT_SECRET остаётся только как legacy-секрет service-JWT для sms-verification-service:
+# access-токены выпускает auth-service (RS256), ключи генерируются в volume jwtkeys.
+# openssl rand -base64 48
 docker compose up --build
 ```
 
@@ -68,13 +70,18 @@ docker compose up --build
 <details>
 <summary><b>🔑 Демо-доступ и детали запуска</b></summary>
 
-- `.env` необязателен: у всех переменных в `docker-compose.yml` есть значения по умолчанию.
+- `.env` необязателен: у всех переменных в `docker-compose.yml` есть значения по умолчанию,
+  кроме `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD`, `SERVICE_TOKEN` и legacy `JWT_SECRET`.
 - Старт упорядочен healthcheck-ами: nginx открывает порт только когда Spring Boot полностью поднялся.
-- **Демо-админ** создаётся при старте: `admin@nosurprise.local` / `admin12345`
+- **Схема запуска:** nginx → `api-gateway` → `auth-service` / `user-service` / `core`;
+  порты сервисов наружу не публикуются, `/internal/**` и `/api/internal/**` закрыты в nginx и gateway.
+- **Демо-админ** создаётся user-service при старте: `admin@nosurprise.local` / `admin12345`
   (меняется через `APP_ADMIN_EMAIL` / `APP_ADMIN_PASSWORD`).
 - Обычный пользователь — регистрация на сайте; письмо с подтверждением приходит в Mailpit.
-- Чистый старт с пустыми базами: `docker compose down -v`.
-- Кнопки «Войти через Google / GitHub» появляются сами, когда бэкенд запущен с профилем `oauth`:
+- Ключи подписи access-токенов лежат в volume `jwtkeys` (`/data/jwt`). Удаление volume инвалидирует
+  все сессии; в проде задаются PEM-файлы и `JWT_ALLOW_GENERATED_KEYS=false`.
+- Чистый старт с пустыми базами: `docker compose down -v` (demo-данные пересоздаются сидами).
+- Кнопки «Войти через Google / GitHub» появляются сами, когда auth-service запущен с профилем `oauth`:
   фронт спрашивает список провайдеров у `GET /api/auth/oauth/providers`.
 
 </details>
@@ -117,18 +124,29 @@ redirect URI нужно регистрировать заранее.
 ### 🔧 Локальная разработка
 
 ```bash
-docker compose up -d postgres mongo redis rabbitmq mailpit sms-verification-service
-cd backend  && gradle bootRun                 # JDK 25
-cd frontend && npm install && npm run dev     # Node 22 → http://localhost:5173
+# Полный стек с Vite: публикуем gateway на 8080 и останавливаем frontend-контейнер (порт 8080 занят)
+docker compose stop frontend
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+cd frontend && npm install && npm run dev     # Node 22 → http://localhost:5173 (proxy на :8080)
 ```
+
+Vite-proxy остаётся на `http://localhost:8080`, поэтому страница работает как обычно;
+`core`, `auth-service` и `user-service` наружу не публикуются.
 
 ### 🧪 Тесты
 
 ```bash
-cd backend                 && gradle build        # юнит + Testcontainers (нужен Docker)
+cd backend                 && gradle test            # юнит-тесты core; integrationTest — Testcontainers
+cd api-gateway             && gradle test            # маршруты, JWT-фильтры, ProblemDetail
+cd auth-service            && gradle test integrationTest  # RS256/JWKS, refresh, rate limit, OAuth
+cd user-service            && gradle test integrationTest  # internal API, профиль, KYC, админка
 cd sms-verification-service && gradle test integrationTest  # Testcontainers
 cd frontend                && npm test && npm run build
 ```
+
+E2E-смоук через gateway (нужен Docker): `bash scripts/e2e-smoke.sh`.
+
+Нагрузочное тестирование: [k6/README.md](k6/README.md) — смешанный сценарий, запуск через winget или Docker без установки k6.
 
 <details>
 <summary><b>🔐 OAuth: вход через Google и GitHub (необязательно)</b></summary>
@@ -155,29 +173,45 @@ refresh-cookie и возвращает на `/`, фронт сам получа�
 ```mermaid
 flowchart LR
   U[Браузер] -->|:8080| N[nginx + React]
-  N -->|/api /oauth2 /login/oauth2| API[Spring Boot монолит]
-  API --> PG[(PostgreSQL<br/>пользователи, предложения, сценарии)]
-  API --> MG[(MongoDB<br/>графики, история расчётов, PDF в GridFS)]
-  API --> RD[(Redis<br/>кэш, refresh-токены, rate limit)]
-  API -->|события| MQ{{RabbitMQ}}
-  MQ -->|consumers| API
-  API -->|verification.requested| MQ
-  MQ -->|verification.requested| SMS
-  API --> SMTP[SMTP / Mailpit]
-  API -->|HTTP + service JWT| SMS[sms-verification-service<br/>:8091]
-  API <-->|X-Service-Token| SMS
+  N -->|/api /oauth2 /login/oauth2| G[api-gateway :8080]
+  G -->|/api/auth /oauth2| A[auth-service :8081]
+  G -->|/api/me, /api/admin/users| US[user-service :8082]
+  G -->|остальные /api| C[core :8080]
+  A -->|internal REST| US
+  C -->|internal REST| US
+  US --> PGU[(PostgreSQL<br/>nosurprise_user)]
+  C --> PGC[(PostgreSQL<br/>nosurprise_core)]
+  C --> MG[(MongoDB)]
+  A --> RD[(Redis)]
+  US --> RD
+  C --> RD
+  A -->|mail.requested, user.*| MQ{{RabbitMQ}}
+  US -->|user.*| MQ
+  C -->|события| MQ
+  MQ -->|consumers| C
+  C --> SMTP[SMTP / Mailpit]
+  US -->|HTTP + service JWT| SMS[sms-verification-service<br/>:8091]
+  C -->|HTTP + service JWT| SMS
+  SMS -->|by-phone| US
+  SMS -->|verification complete| C
   SMS -->|Bot API| TG[Telegram]
   SMS -->|vonage / twilio| GW[SMS-шлюз]
-  PROM[Prometheus] -.->|/actuator/prometheus| API
-  PROM -.->|/actuator/prometheus| SMS
+  PROM[Prometheus] -.->|/actuator/prometheus| G
+  PROM -.->|/actuator/prometheus| A
+  PROM -.->|/actuator/prometheus| US
+  PROM -.->|/actuator/prometheus| C
   GR[Grafana] --> PROM
 ```
 
-**Один хост.** Фронт и бэк доступны по одному адресу, бэкенд наружу порт не публикует — весь трафик
-идёт через nginx. Поэтому нет CORS, а refresh-токен лежит в httpOnly-cookie.
-**Модульный монолит + один сервис:** вся бизнес-логика и consumer-ы RabbitMQ живут в одном приложении.
-Отдельно вынесен только `sms-verification-service` (SMS, OTP и Telegram 2FA): он слушает только docker-сеть,
-наружу его порт не публикуется, `/api/v1/sms` через nginx недоступен.
+**Один хост.** Фронт и все API доступны по одному адресу, сервисы наружу порты не публикуют — весь
+трафик идёт через nginx и gateway. Поэтому нет CORS, а refresh-токен лежит в httpOnly-cookie.
+**Gateway — единственная edge-точка:** маршрутизация `/api`, проверка access-токена по JWKS,
+`X-User-Id`/`X-User-Roles`, единый ProblemDetail. Бизнес-логики в нём нет.
+**Auth и User — отдельные релизы.** Auth владеет входом, OAuth2, refresh и RS256-ключами;
+User — учётными записями, профилем, телефоном, KYC и админкой пользователей. Пароли хэширует только User.
+**Core** (бывший `backend`) обслуживает займы, ипотечные сценарии/расчёт, PDF и уведомления;
+`users`/`customer_profile`/`kyc_documents` из него удалены (миграция V21), данные берутся через internal API User.
+**SMS-сервис** получает коды телефона/подписи, ходит в User за телефоном и в core для завершения подписи.
 
 > 📚 Подробно (модули, схемы данных, ключи Redis, топология RabbitMQ, API-контракт):
 > **[INSTRUCTION.md](INSTRUCTION.md)** · журнал прогресса и решений — **[HANDOFF.md](HANDOFF.md)**
@@ -186,33 +220,35 @@ flowchart LR
 
 | Слой | Технологии |
 |---|---|
-| Бэкенд | Java 25 (виртуальные потоки), Spring Boot 4.0.9, Spring Security (JWT + OAuth2 client), OpenPDF |
-| Данные | PostgreSQL + Flyway, MongoDB + GridFS, Redis |
-| Очереди | RabbitMQ (события: пересчёт сценариев, письма, PDF, verification.requested) |
-| Сервисы | `sms-verification-service` (SMS/OTP vonage/twilio/sim, Telegram 2FA) |
+| Бэкенд | Java 25 (виртуальные потоки), Spring Boot 4.0.9, Spring Security (RS256/JWKS + OAuth2 client), Spring Cloud Gateway 5.0.5, OpenPDF |
+| Данные | PostgreSQL + Flyway (БД на сервис), MongoDB + GridFS, Redis |
+| Очереди | RabbitMQ (mail.requested, user.*, loan.*, scenario.*, verification.*) |
+| Сервисы | `api-gateway`, `auth-service`, `user-service`, `core`, `sms-verification-service` |
 | Фронтенд | React 19, Vite, TypeScript, Tailwind CSS 4, React Router 7, Recharts |
 | Мониторинг | Prometheus (basic auth на actuator), Grafana с провижинингом датасорса и дашборда |
 | Инфраструктура | Docker Compose, nginx как единая точка входа, Cloudflare Tunnel (опционально) |
-| CI | GitHub Actions: backend, sms-verification, frontend, Testcontainers, Docker build, branch policy |
+| CI | GitHub Actions: core, api-gateway, auth, user, sms, frontend, Testcontainers, e2e-smoke, Docker build, branch policy |
 
 ## 📁 Структура
 
 ```
-backend/          Spring Boot, модульный монолит
+api-gateway/      Spring Cloud Gateway: маршруты, JWT/JWKS, X-User-Id, ProblemDetail
+auth-service/     регистрация, вход, magic link, refresh, OAuth2, RS256/JWKS; Redis без SQL-БД
+user-service/     users/user_roles, профиль, телефон, KYC, админка пользователей, /api/me; nosurprise_user
+backend/          Spring Boot, core: loan, mortgage (calc/scenario/offer/pdf), notification; nosurprise_core
   calculator/       чистое расчётное ядро (без Spring и БД)
   calc/             расчёт + кэш + rate limit
-  auth/             регистрация, JWT, refresh, OAuth2, OTP
-  user/             пользователи и роли
   offer/            банковские предложения + кэш
   scenario/         сохранённые сценарии, сравнение, пересчёт
   notification/     уведомления + consumer-ы очередей
   pdf/              генерация PDF-графика
-  customer/         профиль, KYC, подтверждение телефона через sms-verification-service
   loan/             заявки, договоры, подпись, журнал событий
+  userclient/       WebClient к internal API User (профиль, KYC, статус, email)
   smsclient/        HTTP-клиент sms-verification-service + service JWT
-sms-verification-service/  SMS/OTP: создание, отправка, проверка кода, ретраи, rate limit; Telegram 2FA
+sms-verification-service/  SMS/OTP: создание, отправка, проверка кода; Telegram 2FA
 frontend/         React + Vite + Tailwind, отдаётся через nginx
 monitoring/       Prometheus-шаблон и Grafana provisioning (датасорс + дашборд)
+scripts/          e2e-smoke.sh — смоук через gateway на поднятом compose
 postman/          коллекция и окружение для newman
 INSTRUCTION.md    архитектура и правила для разработчиков и агентов
 HANDOFF.md        журнал прогресса и принятых решений

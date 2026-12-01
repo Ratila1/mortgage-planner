@@ -38,15 +38,13 @@ class LoanRulesIntegrationTest extends LoanItSupport {
     void submitWithoutPassport() {
         var account = auth.registerAndVerify("loan-nokyc", PASSWORD);
         Client client = new Client(account, "+375291111111");
-        assertThat(api.putJson("/api/me/profile", profileJson(client.phone(), "2000.00"), client.token())
-                .getStatusCode()).isEqualTo(HttpStatus.OK);
-        verifyPhone(client);
+        testUsers.saveProfile(client.id(), profileData(client.phone(), "2000.00"));
+        testUsers.markPhoneVerified(client.id());
         ResponseEntity<String> response = submit(client);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(code(response, objectMapper)).isEqualTo("KYC_REQUIRED");
-        assertThat(jdbc.queryForObject("select count(*) from customer_profile where user_id = ?", Integer.class,
-                account.id())).isEqualTo(1);
+        assertThat(testUsers.profile(account.id())).as("профиль сохранён в User service").isPresent();
         assertThat(jdbc.queryForObject("select count(*) from loan_applications where user_id = ?::uuid", Integer.class,
                 account.id())).isZero();
     }
@@ -103,20 +101,6 @@ class LoanRulesIntegrationTest extends LoanItSupport {
     }
 
     @Test
-    @DisplayName("загрузка паспорта: больше 5 МБ → 413, не картинка → 415")
-    void uploadLimits() {
-        var account = auth.registerAndVerify("loan-upload", PASSWORD);
-        // Чуть больше лимита 5 МБ: Tomcat успевает дочитать хвост запроса и вернуть 413, а не оборвать соединение.
-        byte[] big = new byte[5 * 1024 * 1024 + 100 * 1024];
-        System.arraycopy(PNG, 0, big, 0, PNG.length);
-
-        assertThat(uploadPassport(account.accessToken(), big).getStatusCode().value()).isEqualTo(413);
-        assertThat(uploadPassport(account.accessToken(), "%PDF-1.7 not an image".getBytes()).getStatusCode())
-                .isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
-        assertThat(uploadPassport(account.accessToken(), PNG).getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    }
-
-    @Test
     @DisplayName("подпись без подтверждённого телефона → 409 PHONE_NOT_VERIFIED и прокол в журнале")
     void signWithoutVerifiedPhone() {
         Client client = readyClient("loan-nophone");
@@ -126,7 +110,7 @@ class LoanRulesIntegrationTest extends LoanItSupport {
         approve(adminToken(), application);
         awaitContract(client, id(application));
         // Смена номера сбрасывает подтверждение (§3.3).
-        api.putJson("/api/me/profile", profileJson("+375297777777", "2000.00"), client.token());
+        testUsers.saveProfile(client.id(), profileData("+375297777777", "2000.00"));
 
         ResponseEntity<String> response = api.postEmpty("/api/loans/applications/" + id(application) + "/signature",
                 client.token());
@@ -261,27 +245,19 @@ class LoanRulesIntegrationTest extends LoanItSupport {
     }
 
     @Test
-    @DisplayName("блокировка: refresh → 403 USER_BLOCKED, подать заявку нельзя")
+    @DisplayName("блокировка в User service: подать заявку нельзя → 403 USER_BLOCKED")
     void blockedUser() {
         Client client = readyClient("loan-blocked");
-        String admin = adminToken();
-        assertThat(api.postEmpty("/api/admin/users/" + client.id() + "/block", admin).getStatusCode())
-                .isEqualTo(HttpStatus.NO_CONTENT);
+        testUsers.block(client.id());
 
         ResponseEntity<String> submit = submit(client);
         assertThat(submit.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(code(submit, objectMapper)).isEqualTo("USER_BLOCKED");
-
-        ApiClient fresh = new ApiClient(port);
-        ResponseEntity<String> login = fresh.postJson("/api/auth/login",
-                "{\"email\":\"" + client.account().email() + "\",\"password\":\"" + PASSWORD + "\"}");
-        assertThat(login.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(code(login, objectMapper)).isEqualTo("USER_BLOCKED");
-        await().atMost(ASYNC).until(() -> redis.keys("refresh:" + client.id() + ":*").isEmpty());
     }
 
     private boolean passportDeleted(Client client) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("select bool_and(content is null and deleted_at is not null) "
-                + "from kyc_documents where user_id = ?", Boolean.class, client.id()));
+        return testUsers.latestKyc(client.id())
+                .map(metadata -> !metadata.contentAvailable())
+                .orElse(false);
     }
 }
