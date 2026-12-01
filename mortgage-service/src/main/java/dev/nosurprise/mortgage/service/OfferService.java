@@ -1,6 +1,7 @@
 package dev.nosurprise.mortgage.service;
 
 import dev.nosurprise.mortgage.domain.OfferDocument;
+import dev.nosurprise.mortgage.domain.OutboxEvent;
 import dev.nosurprise.mortgage.repository.OfferRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +27,25 @@ public class OfferService {
         this.repository = repository;
         this.scenarioService = scenarioService;
         this.outboxService = outboxService;
+    }
+
+    /**
+     * Публикует событие изменения ставки оффера в outbox.
+     */
+    public void publishOfferRateChanged(String offerId, BigDecimal oldRate, BigDecimal newRate) {
+        outboxService.save(
+                UUID.randomUUID().toString(),
+                "offer.rate.changed",
+                buildOfferRateChangedPayload(offerId, oldRate, newRate),
+                1,
+                Instant.now()
+        );
+    }
+
+    private String buildOfferRateChangedPayload(String offerId, BigDecimal oldRate, BigDecimal newRate) {
+        return """
+                {"eventId":"%s","occurredAt":"%s","schemaVersion":1,"offerId":"%s","oldRate":%s,"newRate":%s}
+                """.formatted(UUID.randomUUID(), Instant.now(), offerId, oldRate, newRate);
     }
 
     /** Список активных офферов (публичный). */
@@ -74,10 +94,8 @@ public class OfferService {
 
         BigDecimal newRate = saved.getBaseRate().add(saved.getMargin());
         if (oldRate.compareTo(newRate) != 0) {
-            // Публикуем событие изменения ставки
-            saveOutboxOfferRateChanged(saved.getOfferId(), oldRate, newRate);
-            // Пересчитываем сценарии, использующие этот оффер (если есть связь)
-            // TODO: привязать офферы к сценариям/расчётам
+            // Публикуем событие изменения ставки в outbox
+            publishOfferRateChanged(saved.getOfferId(), oldRate, newRate);
         }
         return saved;
     }
@@ -86,9 +104,5 @@ public class OfferService {
     @Transactional
     public void delete(String offerId) {
         repository.deleteById(offerId);
-    }
-
-    private void saveOutboxOfferRateChanged(String offerId, BigDecimal oldRate, BigDecimal newRate) {
-        // TODO: реализовать через OutboxService
     }
 }

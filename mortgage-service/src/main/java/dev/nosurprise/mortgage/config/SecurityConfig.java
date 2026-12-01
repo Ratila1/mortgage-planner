@@ -14,7 +14,9 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.jwt.OAuth2TokenValidator;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.AuthenticationEntryPoint;
@@ -30,7 +32,6 @@ import java.util.Map;
  * - цепочка с порядком 0: внутренние эндпоинты /api/internal/** — только X-Service-Token;
  * - цепочка с порядком 1: остальное — валидация пользовательского JWT через JWKS (RS256),
  *   userId берётся только из sub токена.
- * - тестовый режим: если задан app.test-token, принимает его как валидный JWT (для dev).
  * 401/403 — ProblemDetail (RFC 7807) с полем code.
  */
 @Configuration
@@ -61,10 +62,11 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http,
                                     @Value("${spring.security.oauth2.resourceserver.jwt.jwk-set-uri:}") String jwkSetUri,
-                                    @Value("${app.test-token:}") String testToken) throws Exception {
-        
-        JwtDecoder jwtDecoder = buildJwtDecoder(jwkSetUri, testToken);
-        
+                                    @Value("${app.mortgage.issuer:}") String issuer,
+                                    @Value("${app.mortgage.audience:mortgage-planner}") String audience) throws Exception {
+
+        JwtDecoder jwtDecoder = buildJwtDecoder(jwkSetUri, issuer, audience);
+
         http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -89,14 +91,17 @@ public class SecurityConfig {
         return http.build();
     }
 
-    private JwtDecoder buildJwtDecoder(String jwkSetUri, String testToken) {
-        if (testToken != null && !testToken.isBlank()) {
-            return new TestJwtDecoder(testToken);
+    private JwtDecoder buildJwtDecoder(String jwkSetUri, String issuer, String audience) {
+        if (jwkSetUri == null || jwkSetUri.isBlank()) {
+            throw new IllegalStateException("spring.security.oauth2.resourceserver.jwt.jwk-set-uri must be configured");
         }
-        if (jwkSetUri != null && !jwkSetUri.isBlank()) {
-            return NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
+        OAuth2TokenValidator<Jwt> validator = JwtValidators.createDefaultWithIssuer(issuer);
+        if (audience != null && !audience.isBlank()) {
+            validator = OAuth2TokenValidator.and(validator, JwtValidators.createDefaultWithAudience(audience));
         }
-        throw new IllegalStateException("Neither app.test-token nor spring.security.oauth2.resourceserver.jwt.jwk-set-uri configured");
+        decoder.setJwtValidator(validator);
+        return decoder;
     }
 
     private JwtAuthenticationConverter jwtAuthenticationConverter() {
@@ -106,27 +111,6 @@ public class SecurityConfig {
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
         converter.setJwtGrantedAuthoritiesConverter(rolesConverter);
         return converter;
-    }
-
-    static class TestJwtDecoder implements org.springframework.security.oauth2.jwt.JwtDecoder {
-        private final String expectedToken;
-
-        TestJwtDecoder(String expectedToken) {
-            this.expectedToken = expectedToken;
-        }
-
-        @Override
-        public org.springframework.security.oauth2.jwt.Jwt decode(String token) {
-            if (!expectedToken.equals(token)) {
-                throw new org.springframework.security.oauth2.jwt.BadJwtException("Invalid test token");
-            }
-            return org.springframework.security.oauth2.jwt.Jwt.withTokenValue(expectedToken)
-                    .header("alg", "none")
-                    .header("typ", "JWT")
-                    .claim("sub", "00000000-0000-0000-0000-000000000001")
-                    .claim("roles", new String[]{"ROLE_USER", "ROLE_ADMIN"})
-                    .build();
-        }
     }
 
     static final class ProblemEntryPoint implements AuthenticationEntryPoint {

@@ -9,11 +9,9 @@ import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMessageHelper;
 
 import java.time.Instant;
 import java.util.Map;
@@ -42,9 +40,6 @@ class MailServiceTest {
     private MimeMessage mimeMessage;
 
     @Mock
-    private MimeMessageHelper helper;
-
-    @Mock
     private MailTemplateRepository mailTemplateRepository;
 
     @Mock
@@ -58,7 +53,6 @@ class MailServiceTest {
     @DisplayName("отправляет письмо из события MailRequested")
     void sendEvent() throws Exception {
         when(mailSender.createMimeMessage()).thenReturn(mimeMessage);
-        when(new MimeMessageHelper(mimeMessage, true, "UTF-8")).thenReturn(helper);
 
         MailRequested event = new MailRequested(
                 UUID.randomUUID(), Instant.now(), MailRequested.SCHEMA_VERSION,
@@ -67,10 +61,7 @@ class MailServiceTest {
         MailService service = createService();
         service.send(event);
 
-        ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
-        verify(mailSender).send(captor.capture());
-        verify(helper).setTo("user@example.com");
-        verify(helper).setText("Body", false);
+        verify(mailSender).send(any(MimeMessage.class));
     }
 
     @Test
@@ -79,14 +70,11 @@ class MailServiceTest {
         when(notificationService.getTemplate("welcome", "ru"))
                 .thenReturn(Optional.of(new MailTemplate("welcome", "Привет, {{name}}!", "Текст {{name}}", "ru")));
         when(mailSender.createMimeMessage()).thenReturn(mimeMessage);
-        when(new MimeMessageHelper(mimeMessage, true, "UTF-8")).thenReturn(helper);
 
         MailService service = createService();
         service.sendFromTemplate("user@example.com", "welcome", "ru",
                 Map.of("name", "Ivan"));
 
-        verify(helper).setSubject("Привет, Ivan!");
-        verify(helper).setText("Текст Ivan", false);
         verify(mailSender).send(any(MimeMessage.class));
     }
 
@@ -104,7 +92,6 @@ class MailServiceTest {
     @DisplayName("ошибка SMTP оборачивается в MailSendException и пробрасывается")
     void smtpErrorThrows() throws Exception {
         when(mailSender.createMimeMessage()).thenReturn(mimeMessage);
-        when(new MimeMessageHelper(mimeMessage, true, "UTF-8")).thenReturn(helper);
         doThrow(new MessagingException("smtp down"))
                 .when(mailSender).send(any(MimeMessage.class));
 

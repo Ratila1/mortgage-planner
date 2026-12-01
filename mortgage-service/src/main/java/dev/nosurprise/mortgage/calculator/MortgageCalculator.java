@@ -15,6 +15,7 @@ public class MortgageCalculator {
     public static final int SCALE = 2;
     public static final RoundingMode ROUNDING = RoundingMode.HALF_UP;
     public static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+    public static final int MAX_YEARS = 50;
 
     public MortgageCalculator() {}
 
@@ -132,6 +133,9 @@ public class MortgageCalculator {
         }
         if (params.years() <= 0) {
             throw new InvalidCalculationException("Years must be positive");
+        }
+        if (params.years() > MAX_YEARS) {
+            throw new InvalidCalculationException("Years must not exceed " + MAX_YEARS);
         }
     }
 

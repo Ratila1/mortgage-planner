@@ -21,7 +21,7 @@ class PdfExceptionHandlerTest {
         ProblemDetail detail = handler.handleNotFound(
                 new dev.nosurprise.pdf.service.PdfNotFoundException("pdf not found: doc-1"));
 
-        assertThat(detail.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(detail.getStatus().value()).isEqualTo(HttpStatus.NOT_FOUND.value());
         assertThat(detail.getTitle()).isEqualTo("Not Found");
         assertThat(detail.getDetail()).isEqualTo("pdf not found: doc-1");
         assertThat(detail.getProperties().get("code")).isEqualTo("PDF_NOT_FOUND");
@@ -33,7 +33,7 @@ class PdfExceptionHandlerTest {
         ProblemDetail detail = handler.handleNotReady(
                 new dev.nosurprise.pdf.service.PdfNotReadyException("pdf not ready"));
 
-        assertThat(detail.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(detail.getStatus().value()).isEqualTo(HttpStatus.CONFLICT.value());
         assertThat(detail.getTitle()).isEqualTo("Not Ready");
         assertThat(detail.getDetail()).isEqualTo("pdf not ready");
         assertThat(detail.getProperties().get("code")).isEqualTo("PDF_NOT_READY");
@@ -44,7 +44,7 @@ class PdfExceptionHandlerTest {
     void handleGeneric() {
         ProblemDetail detail = handler.handleGeneric(new IllegalStateException("boom"));
 
-        assertThat(detail.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(detail.getStatus().value()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
         assertThat(detail.getTitle()).isEqualTo("Internal Server Error");
         assertThat(detail.getDetail()).isEqualTo("internal server error");
         assertThat(detail.getProperties().get("code")).isEqualTo("INTERNAL_ERROR");
