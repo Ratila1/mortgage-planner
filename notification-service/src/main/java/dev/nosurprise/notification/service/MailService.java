@@ -99,16 +99,3 @@ public class MailService {
     }
 }
 
-/** Исключение при ошибке отправки email. */
-public class MailSendException extends ApplicationException {
-    public MailSendException(String message, Throwable cause) {
-        super(message, cause);
-    }
-}
-
-/** Исключение когда шаблон письма не найден. */
-public class MailTemplateNotFoundException extends ApplicationException {
-    public MailTemplateNotFoundException(String message) {
-        super(message);
-    }
-}

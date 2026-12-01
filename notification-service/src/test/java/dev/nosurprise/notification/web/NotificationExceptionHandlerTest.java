@@ -21,7 +21,7 @@ class NotificationExceptionHandlerTest {
         ProblemDetail detail = handler.handleIllegalArgument(
                 new IllegalArgumentException("bad uuid"));
 
-        assertThat(detail.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(detail.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(detail.getTitle()).isEqualTo("Bad Request");
         assertThat(detail.getDetail()).isEqualTo("bad uuid");
         assertThat(detail.getProperty("code")).isEqualTo("BAD_REQUEST");
@@ -32,7 +32,7 @@ class NotificationExceptionHandlerTest {
     void handleGeneric() {
         ProblemDetail detail = handler.handleGeneric(new IllegalStateException("boom"));
 
-        assertThat(detail.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(detail.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(detail.getTitle()).isEqualTo("Internal Server Error");
         assertThat(detail.getDetail()).isEqualTo("internal server error");
         assertThat(detail.getProperty("code")).isEqualTo("INTERNAL_ERROR");
