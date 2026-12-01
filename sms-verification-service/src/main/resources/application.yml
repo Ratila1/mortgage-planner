@@ -120,5 +120,5 @@ app:
     # No placeholder: an unset token makes the internal service token fail closed.
     token: ${SERVICE_TOKEN:}
   main-backend:
-    base-url: ${MAIN_BACKEND_URL:http://backend:8080}
+    base-url: ${MAIN_BACKEND_URL:http://user-service:8082}
     timeout: ${MAIN_BACKEND_TIMEOUT:PT3S}

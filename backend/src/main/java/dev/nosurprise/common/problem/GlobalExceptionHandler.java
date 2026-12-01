@@ -6,15 +6,6 @@ import dev.nosurprise.auth.service.OtpInvalidException;
 import dev.nosurprise.auth.service.OtpRateLimitExceededException;
 import dev.nosurprise.auth.service.InvalidRefreshTokenException;
 import dev.nosurprise.auth.service.VerifyTokenInvalidException;
-import dev.nosurprise.calculator.InvalidCalculationException;
-import dev.nosurprise.calc.service.CalcNotFoundException;
-import dev.nosurprise.offer.OfferNotFoundException;
-import dev.nosurprise.scenario.InvalidOfferException;
-import dev.nosurprise.scenario.InvalidRequestException;
-import dev.nosurprise.pdf.PdfNotFoundException;
-import dev.nosurprise.pdf.PdfNotReadyException;
-import dev.nosurprise.notification.NotificationNotFoundException;
-import dev.nosurprise.scenario.ScenarioNotFoundException;
 import dev.nosurprise.user.UserNotFoundException;
 import org.apache.catalina.connector.ClientAbortException;
 import org.slf4j.Logger;
@@ -31,8 +22,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 /**
  * RFC 7807 (ProblemDetail) с полем {@code code} (§9 INSTRUCTION.md).
- * IllegalArgumentException намеренно не мапится: непойманные исключения уходят в 500 INTERNAL_ERROR,
- * правила расчёта бросают InvalidCalculationException, вход DTO ловится валидацией.
+ * IllegalArgumentException намеренно не мапится: непойманные исключения уходят в 500 INTERNAL_ERROR.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -59,51 +49,6 @@ public class GlobalExceptionHandler {
     ProblemDetail onMissingParameter(MissingServletRequestParameterException ex) {
         return problem(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED,
                 ex.getParameterName() + ": parameter is required");
-    }
-
-    @ExceptionHandler(InvalidCalculationException.class)
-    ProblemDetail onInvalidCalculation(InvalidCalculationException ex) {
-        return problem(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_CALC_PARAMS, ex.getMessage());
-    }
-
-    @ExceptionHandler(CalcNotFoundException.class)
-    ProblemDetail onCalcNotFound(CalcNotFoundException ex) {
-        return problem(HttpStatus.NOT_FOUND, ErrorCode.CALC_NOT_FOUND, ex.getMessage());
-    }
-
-    @ExceptionHandler(OfferNotFoundException.class)
-    ProblemDetail onOfferNotFound(OfferNotFoundException ex) {
-        return problem(HttpStatus.NOT_FOUND, ErrorCode.OFFER_NOT_FOUND, ex.getMessage());
-    }
-
-    @ExceptionHandler(ScenarioNotFoundException.class)
-    ProblemDetail onScenarioNotFound(ScenarioNotFoundException ex) {
-        return problem(HttpStatus.NOT_FOUND, ErrorCode.SCENARIO_NOT_FOUND, ex.getMessage());
-    }
-
-    @ExceptionHandler(NotificationNotFoundException.class)
-    ProblemDetail onNotificationNotFound(NotificationNotFoundException ex) {
-        return problem(HttpStatus.NOT_FOUND, ErrorCode.NOTIFICATION_NOT_FOUND, ex.getMessage());
-    }
-
-    @ExceptionHandler(PdfNotReadyException.class)
-    ProblemDetail onPdfNotReady(PdfNotReadyException ex) {
-        return problem(HttpStatus.NOT_FOUND, ErrorCode.PDF_NOT_READY, ex.getMessage());
-    }
-
-    @ExceptionHandler(PdfNotFoundException.class)
-    ProblemDetail onPdfNotFound(PdfNotFoundException ex) {
-        return problem(HttpStatus.NOT_FOUND, ErrorCode.PDF_NOT_FOUND, ex.getMessage());
-    }
-
-    @ExceptionHandler(InvalidOfferException.class)
-    ProblemDetail onInvalidOffer(InvalidOfferException ex) {
-        return problem(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_OFFER, ex.getMessage());
-    }
-
-    @ExceptionHandler(InvalidRequestException.class)
-    ProblemDetail onInvalidRequest(InvalidRequestException ex) {
-        return problem(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_REQUEST, ex.getMessage());
     }
 
     @ExceptionHandler(VerifyTokenInvalidException.class)
@@ -236,11 +181,6 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.UNSUPPORTED_MEDIA_TYPE, ErrorCode.UNSUPPORTED_FILE_TYPE, ex.getMessage());
     }
 
-    @ExceptionHandler(org.springframework.web.multipart.support.MissingServletRequestPartException.class)
-    ProblemDetail onMissingPart(Exception ex) {
-        return problem(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, "file: part is required");
-    }
-
     @ExceptionHandler(dev.nosurprise.loan.type.LoanTypeNotFoundException.class)
     ProblemDetail onLoanTypeNotFound(RuntimeException ex) {
         return problem(HttpStatus.NOT_FOUND, ErrorCode.LOAN_TYPE_NOT_FOUND, ex.getMessage());
@@ -254,11 +194,6 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(dev.nosurprise.loan.type.InvalidLoanTypeException.class)
     ProblemDetail onInvalidLoanType(RuntimeException ex) {
         return problem(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, ex.getMessage());
-    }
-
-    @ExceptionHandler(dev.nosurprise.loan.calc.LoanParamsOutOfRangeException.class)
-    ProblemDetail onLoanParams(RuntimeException ex) {
-        return problem(HttpStatus.BAD_REQUEST, ErrorCode.LOAN_PARAMS_OUT_OF_RANGE, ex.getMessage());
     }
 
     @ExceptionHandler(dev.nosurprise.loan.application.LoanApplicationNotFoundException.class)

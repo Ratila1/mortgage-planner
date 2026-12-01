@@ -1,0 +1,69 @@
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${AUTH_JWKS_URI:}
+  application:
+    name: mortgage-service
+  threads:
+    virtual:
+      enabled: true
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/nosurprise}
+      database: nosurprise
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    publisher-confirm-type: simple
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-retries: 2
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 4s
+
+server:
+  port: ${SERVER_PORT:8095}
+  servlet:
+    context-path: /mortgage
+  forward-headers-strategy: framework
+
+app:
+  mortgage:
+    # JWKS для валидации пользовательских JWT (RS256). Задаётся auth-сервисом.
+    jwk-set-uri: ${AUTH_JWKS_URI:}
+    issuer: ${AUTH_ISSUER:}
+    audience: ${AUTH_AUDIENCE:mortgage-planner}
+    service-token: ${MORTGAGE_SERVICE_TOKEN:}
+    # Outbox relay настройки
+    outbox:
+      batch-size: 100
+      poll-interval: 5s
+      max-retries: 5
+      cleanup-after-days: 7
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    persist-authorization: true
+    tags-sorter: alpha
+  default-produces-media-type: application/json
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus

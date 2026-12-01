@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Internal HTTP calls to the main backend, protected by the shared service token. */
+/** Internal HTTP calls to the user service, protected by the shared service token. */
 @Component
 public class MainBackendClient {
 
@@ -43,7 +43,7 @@ public class MainBackendClient {
     public Optional<UUID> findUserIdByPhone(String phone) {
         try {
             UserByPhoneResponse response = restClient.get()
-                    .uri(uri -> uri.path("/api/internal/users/by-phone")
+                    .uri(uri -> uri.path("/internal/v1/users/by-phone")
                             // URI variable expansion percent-encodes '+'; a raw '+' is decoded
                             // as a space by the servlet container and the lookup misses.
                             .queryParam("phone", "{phone}")
@@ -63,11 +63,11 @@ public class MainBackendClient {
 
     public void completeVerification(UUID verificationId) {
         restClient.post()
-                .uri("/api/internal/verifications/{id}/complete", verificationId)
+                .uri("/internal/v1/verifications/{id}/complete", verificationId)
                 .retrieve()
                 .onStatus(status -> status.value() >= 400, (request, response) -> {
                     throw new IllegalStateException(
-                            "Backend rejected verification completion: HTTP " + response.getStatusCode().value());
+                            "User service rejected verification completion: HTTP " + response.getStatusCode().value());
                 })
                 .toBodilessEntity();
     }

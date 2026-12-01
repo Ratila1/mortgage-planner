@@ -13,7 +13,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
-/** Internal API consumed by sms-verification-service; protected by X-Service-Token. */
+/** Internal API consumed by sms-verification-service; protected by X-Service-Token.
+ *  loan-service теперь звонит в user-service, не в backend. */
 @RestController
 @RequestMapping("/api/internal")
 public class InternalController {
