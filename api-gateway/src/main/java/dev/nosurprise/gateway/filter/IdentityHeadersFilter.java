@@ -13,11 +13,6 @@ import reactor.core.publisher.Mono;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/**
- * Removes identity headers sent by a client (they cannot be spoofed), then for an authenticated
- * request adds X-User-Id (JWT sub), X-User-Roles (roles without the ROLE_ prefix) and X-Request-Id.
- * Authorization, X-Forwarded-* and cookies are passed through unchanged; Set-Cookie is not rewritten.
- */
 @Component
 public class IdentityHeadersFilter implements GlobalFilter, Ordered {
 
@@ -28,8 +23,6 @@ public class IdentityHeadersFilter implements GlobalFilter, Ordered {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-        // map + switchIfEmpty: chain.filter() is a Mono<Void> that completes empty, so calling it
-        // inside flatMap would make switchIfEmpty fire too and run the downstream chain twice.
         return exchange.getPrincipal()
                 .map(principal -> withIdentity(exchange, principal))
                 .switchIfEmpty(Mono.just(withoutIdentity(exchange)))
@@ -57,8 +50,7 @@ public class IdentityHeadersFilter implements GlobalFilter, Ordered {
     }
 
     private ServerWebExchange withoutIdentity(ServerWebExchange exchange) {
-        return exchange.mutate().request(cleanedRequest(exchange, headers -> {
-        })).build();
+        return exchange.mutate().request(cleanedRequest(exchange, headers -> { })).build();
     }
 
     private ServerHttpRequest cleanedRequest(ServerWebExchange exchange,
@@ -76,7 +68,6 @@ public class IdentityHeadersFilter implements GlobalFilter, Ordered {
 
     @Override
     public int getOrder() {
-        // Before the routing filters that perform the upstream call.
         return 1;
     }
 }

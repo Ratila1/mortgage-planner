@@ -16,11 +16,6 @@ import java.net.ConnectException;
 import java.net.UnknownHostException;
 import java.util.concurrent.TimeoutException;
 
-/**
- * Gateway-level failures are answered in the platform error format: upstream unavailable → 502,
- * gateway timeout → 504, no route → 404, everything else → 500. Upstream error responses
- * themselves are passed through untouched.
- */
 @Component
 @Order(-2)
 public class GatewayErrorHandler implements ErrorWebExceptionHandler {
@@ -42,7 +37,6 @@ public class GatewayErrorHandler implements ErrorWebExceptionHandler {
             return respond(exchange, statusException.getStatusCode().value(), statusException.getReason());
         }
         if (isKeyRetrievalFailure(ex)) {
-            // Auth is down and the JWKS is not cached: the access token may be valid, so answer 503, not 401/502.
             log.warn("authorization keys are unavailable: {}", ex.getMessage());
             return ProblemJson.write(objectMapper, exchange, HttpStatus.SERVICE_UNAVAILABLE,
                     ErrorCode.DEPENDENCY_UNAVAILABLE, "authorization keys are unavailable, try again later");
@@ -95,10 +89,6 @@ public class GatewayErrorHandler implements ErrorWebExceptionHandler {
         return false;
     }
 
-    /**
-     * JWKS retrieval failed (auth-service is down and the keys are not cached). Spring Security wraps
-     * the Nimbus error without a dedicated type, so the message identifies it.
-     */
     static boolean isKeyRetrievalFailure(Throwable ex) {
         for (Throwable current = ex; current != null; current = current.getCause()) {
             String name = current.getClass().getName();

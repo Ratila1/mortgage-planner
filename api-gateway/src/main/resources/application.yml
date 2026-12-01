@@ -8,11 +8,8 @@ spring:
     gateway:
       server:
         webflux:
-          # nginx is the only client of the gateway (the port is not published): trust its
-          # X-Forwarded-* headers so X-Forwarded-Proto reaches auth and the refresh cookie gets Secure.
           trusted-proxies: '${TRUSTED_PROXIES:172\.\d+\.\d+\.\d+}'
           routes:
-            # Order matters: the first matching route wins.
             - id: auth
               uri: ${AUTH_URI:http://auth-service:8081}
               predicates:
@@ -21,26 +18,32 @@ spring:
               uri: ${USER_URI:http://user-service:8082}
               predicates:
                 - Path=/api/me,/api/me/**
-            - id: core-credit-history
-              uri: ${CORE_URI:http://core:8080}
-              predicates:
-                - Path=/api/admin/users/{id}/credit-history
             - id: user-admin
               uri: ${USER_URI:http://user-service:8082}
               predicates:
                 - Path=/api/admin/users,/api/admin/users/**
-            - id: core-admin
-              uri: ${CORE_URI:http://core:8080}
+            - id: loan
+              uri: ${LOAN_URI:http://loan-service:8096}
               predicates:
-                - Path=/api/admin/loan-applications/**,/api/admin/loan-types/**,/api/admin/credit-history/**,/api/admin/loan-state-metrics/**
-            - id: core-loans
-              uri: ${CORE_URI:http://core:8080}
-              predicates:
-                - Path=/api/loans/**,/api/loan-types,/api/admin/**
-            - id: mortgage
+                - Path=/api/loans/**,/api/loan-types,/api/admin/loan-applications/**,/api/admin/loan-types/**,/api/admin/credit-history/**,/api/admin/loan-state-metrics/**
+              filters:
+                - RewritePath=/api/(?<seg>.*), /loan-service/api/${seg}
+            - id: mortgage-calc
               uri: ${MORTGAGE_URI:http://mortgage-service:8095}
               predicates:
-                - Path=/api/calc/**,/api/scenarios/**,/api/offers,/api/admin/offers,/api/admin/offers/**
+                - Path=/api/calc/**
+              filters:
+                - RewritePath=/api/(?<seg>.*), /mortgage/api/${seg}
+            - id: mortgage-offers
+              uri: ${MORTGAGE_URI:http://mortgage-service:8095}
+              predicates:
+                - Path=/api/offers,/api/admin/offers,/api/admin/offers/**
+              filters:
+                - RewritePath=/api/(?<seg>.*), /mortgage/api/${seg}
+            - id: mortgage-scenarios
+              uri: ${MORTGAGE_URI:http://mortgage-service:8095}
+              predicates:
+                - Path=/api/scenarios/**
               filters:
                 - RewritePath=/api/(?<seg>.*), /mortgage/api/${seg}
             - id: notification
@@ -49,15 +52,10 @@ spring:
                 - Path=/api/notifications/**
               filters:
                 - RewritePath=/api/(?<seg>.*), /notification/api/${seg}
-            - id: core-fallback
-              uri: ${CORE_URI:http://core:8080}
-              predicates:
-                - Path=/api/**
           httpclient:
             connect-timeout: 1000
             response-timeout: 30s
           default-filters:
-            # POST is never retried; GET gets one retry, and only on a connection error.
             - name: Retry
               args:
                 retries: 1

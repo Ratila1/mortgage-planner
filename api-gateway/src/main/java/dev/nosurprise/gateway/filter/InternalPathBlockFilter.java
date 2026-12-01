@@ -12,11 +12,6 @@ import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * Internal APIs must never be reachable through the edge: /internal/** and /api/internal/** answer
- * 404 before routing, otherwise the /api/** fallback could proxy internal calls outside.
- * nginx denies /internal/ and /api/internal/ as the second layer.
- */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class InternalPathBlockFilter implements WebFilter {
@@ -30,7 +25,6 @@ public class InternalPathBlockFilter implements WebFilter {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         String rawPath = exchange.getRequest().getURI().getRawPath();
-        // Percent-encoded variants (/api/%69nternal/..., also double-encoded) must not slip through.
         boolean internal = isInternal(rawPath) || isInternal(exchange.getRequest().getPath().pathWithinApplication().value());
         String decoded = rawPath;
         for (int i = 0; i < 2 && !internal && decoded != null; i++) {

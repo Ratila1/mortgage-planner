@@ -19,8 +19,6 @@ repositories {
 
 dependencyManagement {
     imports {
-        // Spring Cloud 2025.1.5 (Gateway 5.0.5) is built against Boot 4.0.10; bump Boot in every
-        // service if the first build reports an incompatibility.
         mavenBom 'org.springframework.cloud:spring-cloud-dependencies:2025.1.5'
     }
 }
@@ -43,8 +41,6 @@ tasks.withType(JavaCompile).configureEach {
     options.compilerArgs << '-parameters'
 }
 
-// Mockito's inline mock maker self-attaches a Java agent; the default helper process is blocked in
-// sandboxed environments (and JDK 21+ disallows self-attach unless this flag is set).
 tasks.withType(Test).configureEach {
     jvmArgs '-Djdk.attach.allowAttachSelf=true'
 }

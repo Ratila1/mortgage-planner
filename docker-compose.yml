@@ -39,7 +39,7 @@ services:
     image: rabbitmq:4-management-alpine
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
     ports: ["5672:5672", "15672:15672"]
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
@@ -47,22 +47,27 @@ services:
       timeout: 5s
       retries: 10
 
-  mailpit:   # local SMTP + web UI for confirmation letters: http://localhost:8025
+  mailpit:
     image: axllent/mailpit:latest
     environment:
       MP_SMTP_DISABLE_RDNS: "true"
     ports: ["1025:1025", "8025:8025"]
 
-  # Edge: routes /api, /oauth2 and /login/oauth2 to auth, user or core and validates the RS256 JWT.
+  # Edge: validates RS256 JWT against auth-service JWKS, routes to all microservices.
   api-gateway:
     build: ./api-gateway
+    depends_on:
+      auth-service: { condition: service_healthy }
+      user-service: { condition: service_healthy }
+      loan-service: { condition: service_healthy }
+      mortgage-service: { condition: service_healthy }
+      notification-service: { condition: service_healthy }
     environment:
       AUTH_URI: http://auth-service:8081
       USER_URI: http://user-service:8082
-      CORE_URI: http://core:8080
+      LOAN_URI: http://loan-service:8096
       MORTGAGE_URI: http://mortgage-service:8095
       NOTIFICATION_URI: http://notification-service:8093
-      PDF_URI: http://pdf-service:8094
       JWKS_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
       JWT_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-nosurprise-api}
@@ -117,6 +122,7 @@ services:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
+      sms-verification-service: { condition: service_healthy }
     environment:
       POSTGRES_URL: jdbc:postgresql://postgres:5432/nosurprise_user
       POSTGRES_USER: ${POSTGRES_USER:-nosurprise}
@@ -144,48 +150,6 @@ services:
       retries: 30
       start_period: 40s
 
-  # Core: former monolith; serves loan, mortgage (calc/scenario/offer/pdf) and notification.
-  core:
-    build: ./backend
-    container_name: core
-    depends_on:
-      db-init: { condition: service_completed_successfully }
-      postgres: { condition: service_healthy }
-      mongo: { condition: service_healthy }
-      redis: { condition: service_healthy }
-      rabbitmq: { condition: service_healthy }
-      sms-verification-service: { condition: service_healthy }
-    environment:
-      POSTGRES_URL: jdbc:postgresql://postgres:5432/nosurprise_core
-      POSTGRES_USER: ${POSTGRES_USER:-nosurprise}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
-      MONGODB_URI: mongodb://mongo:27017/nosurprise
-      REDIS_HOST: redis
-      RABBITMQ_HOST: rabbitmq
-      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
-      MAIL_HOST: mailpit
-      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
-      APP_MAIL_FROM: ${APP_MAIL_FROM:-noreply@nosurprise.dev}
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
-      JWKS_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
-      JWT_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
-      JWT_AUDIENCE: ${JWT_AUDIENCE:-nosurprise-api}
-      SERVICE_TOKEN: ${SERVICE_TOKEN:?}
-      USER_SERVICE_URL: http://user-service:8082
-      METRICS_USER: ${METRICS_USER:-prometheus}
-      METRICS_PASSWORD: ${METRICS_PASSWORD:-}
-      SPRING_RABBITMQ_PUBLISHER_CONFIRM_TYPE: correlated
-      SMS_CLIENT_BASE_URL: http://sms-verification-service:8091
-      SMS_CLIENT_SERVICE_JWT_SECRET: ${JWT_SECRET}
-    expose: ["8080"]
-    healthcheck:
-      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
-      interval: 5s
-      timeout: 3s
-      retries: 30
-      start_period: 40s
-
   sms-verification-service:
     build: ./sms-verification-service
     depends_on:
@@ -199,7 +163,7 @@ services:
       DB_NAME: ${POSTGRES_DB:-nosurprise}
       DB_SCHEMA: sms
       DB_USER: ${POSTGRES_USER:-nosurprise}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:?}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-nosurprise}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
@@ -216,11 +180,9 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER:-guest}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?}
-      # Two backends: phones/profiles live in User, signature completion in core.
       USER_SERVICE_URL: http://user-service:8082
-      CORE_SERVICE_URL: http://core:8080
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
       TELEGRAM_POLLING_ENABLED: ${TELEGRAM_POLLING_ENABLED:-false}
@@ -242,10 +204,10 @@ services:
     environment:
       PGHOST: postgres
       PGUSER: ${POSTGRES_USER:-nosurprise}
-      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-nosurprise}
       PGDATABASE: ${POSTGRES_DB:-nosurprise}
     command: >
-      sh -c "for db in nosurprise_core nosurprise_user nosurprise_notifications nosurprise_bureau nosurprise_scoring; do
+      sh -c "for db in nosurprise_user nosurprise_notifications nosurprise_bureau nosurprise_scoring nosurprise_loan; do
       psql -tAc \"SELECT 1 FROM pg_database WHERE datname = '$$db'\" | grep -q 1
       || psql -c \"CREATE DATABASE $$db\" || exit 1; done"
     restart: "no"
@@ -254,17 +216,15 @@ services:
     build: ./credit-bureau
     depends_on:
       db-init: { condition: service_completed_successfully }
-      core: { condition: service_healthy }
       mongo: { condition: service_healthy }
       redis: { condition: service_healthy }
     environment:
       BUREAU_DB_URL: jdbc:postgresql://postgres:5432/nosurprise_bureau
       BUREAU_DB_USER: ${POSTGRES_USER:-nosurprise}
-      BUREAU_DB_PASSWORD: ${POSTGRES_PASSWORD:?}
-      # The bureau_applicant_lookup VIEW is created by core migrations in nosurprise_core.
-      LOOKUP_DB_URL: jdbc:postgresql://postgres:5432/nosurprise_core
+      BUREAU_DB_PASSWORD: ${POSTGRES_PASSWORD:-nosurprise}
+      LOOKUP_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-nosurprise}
       LOOKUP_DB_USER: ${LOOKUP_DB_USER:-${POSTGRES_USER:-nosurprise}}
-      LOOKUP_DB_PASSWORD: ${LOOKUP_DB_PASSWORD:-${POSTGRES_PASSWORD:?}}
+      LOOKUP_DB_PASSWORD: ${LOOKUP_DB_PASSWORD:-${POSTGRES_PASSWORD:-nosurprise}}
       MONGODB_URI: mongodb://mongo:27017/nosurprise
       REDIS_HOST: redis
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
@@ -283,11 +243,10 @@ services:
     depends_on:
       db-init: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
-      core: { condition: service_healthy }
     environment:
       POLICY_DB_URL: jdbc:postgresql://postgres:5432/nosurprise_scoring
       POLICY_DB_USER: ${POSTGRES_USER:-nosurprise}
-      POLICY_DB_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POLICY_DB_PASSWORD: ${POSTGRES_PASSWORD:-nosurprise}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:-guest}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
@@ -297,6 +256,42 @@ services:
     expose: ["8092"]
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8092'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 40s
+
+  loan-service:
+    build: ./loan-service
+    depends_on:
+      db-init: { condition: service_completed_successfully }
+      user-service: { condition: service_healthy }
+      sms-verification-service: { condition: service_healthy }
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    environment:
+      LOAN_DB_URL: jdbc:postgresql://postgres:5432/nosurprise_loan
+      LOAN_DB_USER: ${POSTGRES_USER:-nosurprise}
+      LOAN_DB_PASSWORD: ${POSTGRES_PASSWORD:-nosurprise}
+      MONGODB_URI: mongodb://mongo:27017/nosurprise
+      REDIS_HOST: redis
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      JWT_SECRET: ${JWT_SECRET:-change-me-change-me-change-me-change-me}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?}
+      APP_BASE_URL: http://loan-service:8096
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
+      APP_JWT_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
+      APP_JWT_AUDIENCE: ${JWT_AUDIENCE:-nosurprise-api}
+      CLIENTS_USER: http://user-service:8082
+      CLIENTS_KYC: http://user-service:8082
+      CLIENTS_SMS: http://sms-verification-service:8091
+      KYC_RETENTION: 7d
+    expose: ["8096"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8096'"]
       interval: 5s
       timeout: 3s
       retries: 30
@@ -349,7 +344,6 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       AUTH_JWKS_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
       AUTH_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
-      AUTH_AUDIENCE: ${JWT_AUDIENCE:-nosurprise-api}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
       PDF_SERVICE_TOKEN: ${SERVICE_TOKEN:?}
       SERVER_PORT: 8094
@@ -383,7 +377,6 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       AUTH_JWKS_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
       AUTH_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
-      AUTH_AUDIENCE: ${JWT_AUDIENCE:-nosurprise-api}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
       NOTIFICATION_SERVICE_TOKEN: ${SERVICE_TOKEN:?}
       SERVER_PORT: 8093
@@ -402,7 +395,7 @@ services:
       sms-verification-service: { condition: service_healthy }
     ports: ["8080:80"]
 
-  cloudflared:   # docker compose --profile tunnel up
+  cloudflared:
     image: cloudflare/cloudflared:latest
     profiles: ["tunnel"]
     command: tunnel --no-autoupdate --url http://frontend:80
@@ -414,11 +407,10 @@ services:
       api-gateway: { condition: service_healthy }
       auth-service: { condition: service_healthy }
       user-service: { condition: service_healthy }
-      core: { condition: service_healthy }
       sms-verification-service: { condition: service_healthy }
     environment:
       METRICS_USER: ${METRICS_USER:-prometheus}
-      METRICS_PASSWORD: ${METRICS_PASSWORD:-}
+      METRICS_PASSWORD: ${METRICS_PASSWORD:-prometheus}
     volumes:
       - ./monitoring/prometheus/prometheus.template.yml:/etc/prometheus/prometheus.template.yml:ro
     entrypoint: ["/bin/sh", "-c"]
@@ -434,7 +426,7 @@ services:
     depends_on: [prometheus]
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
     ports: ["3000:3000"]

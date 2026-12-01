@@ -91,8 +91,7 @@ public class GatewaySecurityConfig {
                         new MapReactiveUserDetailsService(metricsUserDetails));
         chain.authenticationManager(manager)
                 .authorizeExchange(auth -> auth.anyExchange().authenticated())
-                .httpBasic(basic -> {
-                });
+                .httpBasic(basic -> { });
         return chain.build();
     }
 
@@ -129,7 +128,6 @@ public class GatewaySecurityConfig {
     private static ServerAuthenticationEntryPoint entryPoint(ObjectMapper objectMapper) {
         return (exchange, ex) -> {
             if (isJwksUnavailable(ex)) {
-                // Auth is down and the keys are not cached yet: 503, not 401 — the token may be valid.
                 return ProblemJson.write(objectMapper, exchange, HttpStatus.SERVICE_UNAVAILABLE,
                         ErrorCode.DEPENDENCY_UNAVAILABLE, "authorization keys are unavailable, try again later");
             }
@@ -138,7 +136,6 @@ public class GatewaySecurityConfig {
         };
     }
 
-    /** True when the failure is a JWKS retrieval problem rather than an invalid token. */
     static boolean isJwksUnavailable(Throwable ex) {
         for (Throwable current = ex; current != null; current = current.getCause()) {
             if (current instanceof ConnectException || current instanceof UnknownHostException

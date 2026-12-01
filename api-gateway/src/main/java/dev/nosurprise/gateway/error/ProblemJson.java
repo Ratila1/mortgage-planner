@@ -9,10 +9,6 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * RFC 7807 response writer for WebFlux filters and handlers. Properties (such as {@code code})
- * go to the top level of the JSON body, matching the servlet services.
- */
 public final class ProblemJson {
 
     private ProblemJson() {
