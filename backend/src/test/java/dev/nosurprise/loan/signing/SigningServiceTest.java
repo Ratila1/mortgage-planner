@@ -4,9 +4,8 @@ import dev.nosurprise.common.outbox.OutboxMessage;
 import dev.nosurprise.common.outbox.OutboxPublisher;
 import dev.nosurprise.common.outbox.ProcessedEvents;
 import dev.nosurprise.common.otp.OtpCooldown;
-import dev.nosurprise.customer.CustomerService;
-import dev.nosurprise.customer.ProfileView;
-import dev.nosurprise.customer.Sex;
+import dev.nosurprise.common.profile.ProfileView;
+import dev.nosurprise.common.profile.Sex;
 import dev.nosurprise.loan.application.ApplicantSnapshot;
 import dev.nosurprise.loan.application.InvalidStatusTransitionException;
 import dev.nosurprise.loan.application.LoanApplication;
@@ -25,7 +24,7 @@ import dev.nosurprise.smsclient.dto.SmsResponse;
 import dev.nosurprise.telegram.TelegramRoutingKeys;
 import dev.nosurprise.telegram.TelegramVerificationRepository;
 import dev.nosurprise.telegram.VerificationRequested;
-import dev.nosurprise.user.UserService;
+import dev.nosurprise.userclient.UserClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,8 +66,7 @@ class SigningServiceTest {
     private final LoanApplicationRepository repository = mock(LoanApplicationRepository.class);
     private final LoanDocumentRepository documents = mock(LoanDocumentRepository.class);
     private final LoanSignatureRepository signatures = mock(LoanSignatureRepository.class);
-    private final CustomerService customers = mock(CustomerService.class);
-    private final UserService users = mock(UserService.class);
+    private final UserClient users = mock(UserClient.class);
     private final SmsClient smsClient = mock(SmsClient.class);
     private final OtpCooldown cooldown = mock(OtpCooldown.class);
     private final LoanEventRecorder recorder = mock(LoanEventRecorder.class);
@@ -98,13 +96,13 @@ class SigningServiceTest {
 
         ProfileView profile = new ProfileView(USER_ID, "Doe", "John", null, PHONE, true, BigDecimal.TEN,
                 LocalDate.of(1990, 1, 1), Sex.MALE, "BY", "Минск", NOW, 1L);
-        when(customers.findProfile(USER_ID)).thenReturn(Optional.of(profile));
+        when(users.profile(USER_ID)).thenReturn(Optional.of(profile));
         when(smsClient.createSms(anyString(), eq(PHONE)))
                 .thenReturn(SmsResponse.builder().id(SMS_ID).build());
         when(redisTemplate.opsForValue()).thenReturn(values);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
 
-        service = new SigningService(applications, repository, documents, signatures, customers, users,
+        service = new SigningService(applications, repository, documents, signatures, users,
                 smsClient, cooldown, recorder, incidents, outbox, processed, verifications,
                 transactionManager, Clock.fixed(NOW, ZoneOffset.UTC), redisTemplate);
     }

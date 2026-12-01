@@ -28,7 +28,8 @@ public class SmsClient {
     private final ServiceJwt serviceJwt;
     private final CircuitBreaker circuitBreaker;
 
-    public SmsClient(RestClient restClient, SmsClientProperties props, CircuitBreaker circuitBreaker) {
+    public SmsClient(RestClient restClient, SmsClientProperties props,
+                     @org.springframework.beans.factory.annotation.Qualifier("smsCircuitBreaker") CircuitBreaker circuitBreaker) {
         this.restClient = restClient;
         this.serviceJwt = new ServiceJwt(props.serviceJwtSecret());
         this.circuitBreaker = circuitBreaker;

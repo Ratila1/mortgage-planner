@@ -26,11 +26,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(ScenarioPdfController.class)
-@ContextConfiguration(classes = {ScenarioPdfController.class, dev.nosurprise.config.SecurityConfig.class, dev.nosurprise.config.JwtPropertiesConfig.class, dev.nosurprise.common.problem.GlobalExceptionHandler.class})
+@ContextConfiguration(classes = {ScenarioPdfController.class, dev.nosurprise.config.SecurityConfig.class, dev.nosurprise.common.problem.GlobalExceptionHandler.class})
 @TestPropertySource(properties = {
-        "app.jwt.secret=test-secret-0123456789abcdef0123456789",
-        "app.jwt.access-ttl=15m",
-        "app.jwt.refresh-ttl=30d"
+        "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://auth.example.test/api/auth/.well-known/jwks.json",
+        "app.jwt.issuer=nosurprise-auth",
+        "app.jwt.audience=nosurprise-api"
 })
 class ScenarioPdfControllerTest {
 

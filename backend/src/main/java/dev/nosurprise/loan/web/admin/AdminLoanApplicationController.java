@@ -1,7 +1,7 @@
 package dev.nosurprise.loan.web.admin;
 
 import dev.nosurprise.common.Paging;
-import dev.nosurprise.customer.kyc.KycContent;
+import dev.nosurprise.common.kyc.KycContent;
 import dev.nosurprise.loan.LoanProperties;
 import dev.nosurprise.loan.application.LoanAdminService;
 import dev.nosurprise.loan.application.LoanApplication;

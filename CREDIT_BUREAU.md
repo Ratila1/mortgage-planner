@@ -147,14 +147,15 @@ CREATE INDEX idx_loan_applications_applicant_names ON loan_applications
 | Что                                         | Где                                                                     | Доступ                             |
 | ---------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------- |
 | Провайдеры, ключи, журнал | своя БД`nosurprise_bureau` (тот же контейнер Postgres) | чтение/запись, JPA + Flyway  |
-| Поиск заёмщика                    | БД монолита`nosurprise`, VIEW `bureau_applicant_lookup`          | только чтение,`JdbcTemplate` |
+| Поиск заёмщика                    | БД core`nosurprise_core`, VIEW `bureau_applicant_lookup`          | только чтение,`JdbcTemplate` |
 | Кредитная история              | Mongo`nosurprise.credit_history`                                           | только чтение                |
 | Лимиты, идемпотентность   | Redis (общий контейнер, префикс`bureau:`)             | чтение/запись                |
 
 ### 5.2 Два DataSource
 
 - **основной** — `spring.datasource.*` → `nosurprise_bureau`, обычная автонастройка Spring Boot; на нём JPA и Flyway;
-- **чтение монолита** — `app.lookup.*` (`LOOKUP_DB_URL/USER/PASSWORD`) → `nosurprise`.
+- **чтение core** — `app.lookup.*` (`LOOKUP_DB_URL/USER/PASSWORD`) → `nosurprise_core`
+  (VIEW создаётся миграциями core; после разделения БД монолита `nosurprise` больше не содержит заявок).
 
 Реализация: второй пул — не DataSource-бин, а `HikariDataSource` внутри компонента `ApplicantLookup`
 (свой `JdbcTemplate`, закрывается при остановке). Так автонастройка Spring Boot остаётся на базе бюро и не
@@ -170,7 +171,7 @@ CREATE INDEX idx_loan_applications_applicant_names ON loan_applications
 
 ```sql
 CREATE ROLE bureau_reader LOGIN PASSWORD '<из секрета>';
-GRANT CONNECT ON DATABASE nosurprise TO bureau_reader;
+GRANT CONNECT ON DATABASE nosurprise_core TO bureau_reader;
 GRANT USAGE ON SCHEMA public TO bureau_reader;
 GRANT SELECT ON bureau_applicant_lookup TO bureau_reader;   -- только VIEW, таблицы не видны
 ```
@@ -357,12 +358,13 @@ Redis, Postgres монолита или Mongo недоступны → `503` (fa
 ## 10. Инфраструктура
 
 - **БД бюро**: одноразовый сервис `db-init` в docker-compose (образ postgres) при каждом `up` создаёт
-  `nosurprise_bureau` (и `nosurprise_notifications`), если их нет; `credit-bureau` ждёт его завершения. Реализация: не `postgres-init` — тот
-  срабатывает только на пустом volume. Таблицы создаёт Flyway бюро (`V1__providers.sql`).
+  `nosurprise_bureau`, `nosurprise_core`, `nosurprise_user` и `nosurprise_scoring`, если их нет; `credit-bureau`
+  ждёт `db-init` и `core healthy`, потому что VIEW `bureau_applicant_lookup` создаётся миграциями core.
+  Реализация: не `postgres-init` — тот срабатывает только на пустом volume. Таблицы создаёт Flyway бюро (`V1__providers.sql`).
 - **docker-compose**: сервис `credit-bureau` (`expose: ["8091"]`, наружу только через nginx). Env:
-  `BUREAU_DB_URL/USER/PASSWORD` (своя БД), `LOOKUP_DB_URL/USER/PASSWORD` (БД монолита, только чтение),
+  `BUREAU_DB_URL/USER/PASSWORD` (своя БД), `LOOKUP_DB_URL/USER/PASSWORD` (`nosurprise_core`, только чтение),
   `MONGODB_URI`, `REDIS_HOST`, `REDIS_PASSWORD`, `BUREAU_ADMIN_KEY`, `BUREAU_SANDBOX_KEY`.
-  `frontend` зависит от `credit-bureau` (`service_started`): nginx резолвит upstream при старте.
+  `frontend` ждёт `api-gateway healthy`: nginx резолвит upstream при старте.
 - **nginx** (`frontend/nginx.conf`): `location /bureau/` → `http://credit-bureau:8091` с `limit_req`.
   В `vite.config.ts` — proxy `/bureau` (INSTRUCTION.md §3: каждый новый публичный путь).
 - Секреты — в `.env.example` пустыми, значения только в `.env`.
@@ -371,8 +373,8 @@ Redis, Postgres монолита или Mongo недоступны → `503` (fa
 
 - ФИО и телефон: в журнале — только хеш параметров; в логах — нигде; в ответе — не возвращаются.
 - Ключи провайдеров: только хеш; показ один раз; отзыв и приостановка действуют сразу (проверка на каждом запросе).
-- Доступ к БД монолита: только VIEW, только чтение (пул `read-only`, в проде — роль с `SELECT` на VIEW).
-- Fail closed: нет Redis, Postgres монолита или Mongo — `503`, а не ответ без проверок.
+- Доступ к БД core: только VIEW, только чтение (пул `read-only`, в проде — роль с `SELECT` на VIEW).
+- Fail closed: нет Redis, Postgres core или Mongo — `503`, а не ответ без проверок.
 
 ## 12. Тесты
 

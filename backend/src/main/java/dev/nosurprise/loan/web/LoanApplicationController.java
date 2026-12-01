@@ -1,7 +1,7 @@
 package dev.nosurprise.loan.web;
 
 import dev.nosurprise.common.Paging;
-import dev.nosurprise.customer.web.dto.CodeRequest;
+import dev.nosurprise.loan.web.dto.CodeRequest;
 import dev.nosurprise.loan.LoanProperties;
 import dev.nosurprise.loan.application.LoanApplication;
 import dev.nosurprise.loan.application.LoanApplicationService;

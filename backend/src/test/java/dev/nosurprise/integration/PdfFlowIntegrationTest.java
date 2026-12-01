@@ -15,7 +15,6 @@ import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -50,9 +49,6 @@ class PdfFlowIntegrationTest extends AbstractIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private StringRedisTemplate redis;
-
-    @Autowired
     private RabbitTemplate rabbitTemplate;
 
     @Autowired
@@ -64,11 +60,8 @@ class PdfFlowIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    private AuthFixture auth;
-
     @BeforeEach
     void setUp() {
-        auth = new AuthFixture(api, jdbc, redis, objectMapper);
         purgeQueues();
     }
 

@@ -38,9 +38,8 @@ class SignedAtSubmitFlowIntegrationTest extends LoanItSupport {
     @DisplayName("без подтверждённого телефона submit возвращает PHONE_NOT_VERIFIED и заявки не создаёт")
     void submitRequiresVerifiedPhone() {
         Client client = new Client(auth.registerAndVerify("unsigned", PASSWORD), "+375291234567");
-        assertThat(api.putJson("/api/me/profile", profileJson(client.phone(), "2000.00"), client.token())
-                .getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(uploadPassport(client.token(), PNG).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        testUsers.saveProfile(client.id(), profileData(client.phone(), "2000.00"));
+        testUsers.uploadPassport(client.id(), PNG);
 
         ResponseEntity<String> response = submit(client);
 
@@ -61,8 +60,7 @@ class SignedAtSubmitFlowIntegrationTest extends LoanItSupport {
 
         // Номер в профиле меняется после подачи — подпись и договор должны нести номер из снимка.
         String changedPhone = changedPhone(client.phone());
-        assertThat(api.putJson("/api/me/profile", profileJson(changedPhone, "2000.00"), client.token())
-                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        testUsers.saveProfile(client.id(), profileData(changedPhone, "2000.00"));
 
         completeScoring(applicationId);
         String admin = adminToken();

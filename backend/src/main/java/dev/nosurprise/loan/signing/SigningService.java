@@ -4,9 +4,8 @@ import dev.nosurprise.common.otp.CodeInvalidException;
 import dev.nosurprise.common.otp.OtpCooldown;
 import dev.nosurprise.common.outbox.OutboxPublisher;
 import dev.nosurprise.common.outbox.ProcessedEvents;
-import dev.nosurprise.customer.CustomerService;
-import dev.nosurprise.customer.PhoneNotVerifiedException;
-import dev.nosurprise.customer.ProfileView;
+import dev.nosurprise.common.account.PhoneNotVerifiedException;
+import dev.nosurprise.common.profile.ProfileView;
 import dev.nosurprise.loan.application.InvalidStatusTransitionException;
 import dev.nosurprise.loan.application.LoanApplication;
 import dev.nosurprise.loan.application.LoanApplicationEvent;
@@ -30,7 +29,7 @@ import dev.nosurprise.telegram.TelegramRoutingKeys;
 import dev.nosurprise.telegram.TelegramVerification;
 import dev.nosurprise.telegram.TelegramVerificationRepository;
 import dev.nosurprise.telegram.VerificationRequested;
-import dev.nosurprise.user.UserService;
+import dev.nosurprise.userclient.UserClient;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -58,8 +57,7 @@ public class SigningService {
     private final LoanApplicationRepository repository;
     private final LoanDocumentRepository documents;
     private final LoanSignatureRepository signatures;
-    private final CustomerService customers;
-    private final UserService users;
+    private final UserClient users;
     private final SmsClient smsClient;
     private final OtpCooldown cooldown;
     private final LoanEventRecorder recorder;
@@ -73,7 +71,7 @@ public class SigningService {
 
     public SigningService(LoanApplicationService applications, LoanApplicationRepository repository,
                           LoanDocumentRepository documents, LoanSignatureRepository signatures,
-                          CustomerService customers, UserService users, SmsClient smsClient, OtpCooldown cooldown,
+                          UserClient users, SmsClient smsClient, OtpCooldown cooldown,
                           LoanEventRecorder recorder, LoanIncidentRecorder incidents, OutboxPublisher outbox,
                           ProcessedEvents processed, TelegramVerificationRepository verifications,
                           PlatformTransactionManager transactionManager, Clock clock,
@@ -82,7 +80,6 @@ public class SigningService {
         this.repository = repository;
         this.documents = documents;
         this.signatures = signatures;
-        this.customers = customers;
         this.users = users;
         this.smsClient = smsClient;
         this.cooldown = cooldown;
@@ -104,7 +101,7 @@ public class SigningService {
         users.assertNotBlocked(userId);
         LoanApplication application = signable(userId, applicationId);
         LoanDocument contract = contractOf(applicationId);
-        ProfileView profile = customers.findProfile(userId).orElse(null);
+        ProfileView profile = users.profile(userId).orElse(null);
         if (profile == null || !profile.phoneVerified()) {
             incidents.record(applicationId, LoanEventType.SIGN_BLOCKED_PHONE_NOT_VERIFIED, userId, null);
             throw new PhoneNotVerifiedException();
@@ -190,7 +187,7 @@ public class SigningService {
             throw new CodeInvalidException("contract has changed since the code was sent, request a new code");
         }
 
-        ProfileView profile = customers.findProfile(userId).orElse(null);
+        ProfileView profile = users.profile(userId).orElse(null);
         if (profile == null || !profile.phoneVerified()) {
             throw new PhoneNotVerifiedException();
         }
@@ -223,7 +220,7 @@ public class SigningService {
             throw new CodeInvalidException("contract has changed since the code was sent, request a new code");
         }
 
-        ProfileView profile = customers.findProfile(userId).orElse(null);
+        ProfileView profile = users.profile(userId).orElse(null);
         if (profile == null || !profile.phoneVerified()) {
             throw new PhoneNotVerifiedException();
         }

@@ -2,7 +2,6 @@ package dev.nosurprise.integration;
 
 import dev.nosurprise.calc.repository.CalculationDocument;
 import dev.nosurprise.config.RabbitMailConfig;
-import dev.nosurprise.config.RabbitNotificationConfig;
 import dev.nosurprise.config.RabbitPdfConfig;
 import dev.nosurprise.config.RabbitScenarioConfig;
 import dev.nosurprise.integration.support.AbstractIntegrationTest;
@@ -71,12 +70,21 @@ class SmokeIntegrationTest extends AbstractIntegrationTest {
                 Boolean.class);
         assertThat(successes).hasSize(versions.size()).containsOnly(true);
 
-        for (String table : List.of("users", "user_roles", "bank_offers", "saved_scenarios", "notifications")) {
+        for (String table : List.of("bank_offers", "saved_scenarios", "notifications", "loan_applications")) {
             Integer count = jdbc.queryForObject(
                     "select count(*) from information_schema.tables"
                             + " where table_schema = 'public' and table_name = ?",
                     Integer.class, table);
             assertThat(count).as("таблица %s", table).isEqualTo(1);
+        }
+
+        // V21: user/profile/KYC tables moved to the User service and are dropped from the core database.
+        for (String dropped : List.of("users", "user_roles", "customer_profile", "kyc_documents")) {
+            Integer count = jdbc.queryForObject(
+                    "select count(*) from information_schema.tables"
+                            + " where table_schema = 'public' and table_name = ?",
+                    Integer.class, dropped);
+            assertThat(count).as("таблица %s удалена из core", dropped).isZero();
         }
 
         Integer offers = jdbc.queryForObject("select count(*) from bank_offers", Integer.class);
@@ -128,8 +136,7 @@ class SmokeIntegrationTest extends AbstractIntegrationTest {
                 RabbitMailConfig.MAIL_SEND_Q, RabbitMailConfig.MAIL_SEND_DLQ,
                 RabbitScenarioConfig.SCENARIO_RECALC_Q, RabbitScenarioConfig.SCENARIO_RECALC_DLQ,
                 RabbitScenarioConfig.NOTIFICATION_Q, RabbitScenarioConfig.NOTIFICATION_DLQ,
-                RabbitPdfConfig.EXPORT_PDF_Q, RabbitPdfConfig.EXPORT_PDF_DLQ,
-                RabbitNotificationConfig.OFFER_RATE_CHANGED_Q, RabbitNotificationConfig.OFFER_RATE_CHANGED_DLQ);
+                RabbitPdfConfig.EXPORT_PDF_Q, RabbitPdfConfig.EXPORT_PDF_DLQ);
 
         for (String queue : queues) {
             rabbit.execute(channel -> {

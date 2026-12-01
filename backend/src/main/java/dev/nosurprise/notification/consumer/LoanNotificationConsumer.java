@@ -9,8 +9,8 @@ import dev.nosurprise.loan.application.LoanApplicationEvent;
 import dev.nosurprise.loan.application.LoanApplicationService;
 import dev.nosurprise.loan.application.LoanNotificationView;
 import dev.nosurprise.notification.NotificationService;
-import dev.nosurprise.user.UserEntity;
-import dev.nosurprise.user.UserService;
+import dev.nosurprise.userclient.UserClient;
+import dev.nosurprise.userclient.dto.EmailDto;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -39,13 +39,13 @@ public class LoanNotificationConsumer {
     private final ProcessedEvents processed;
     private final LoanApplicationService loans;
     private final NotificationService notifications;
-    private final UserService users;
+    private final UserClient users;
     private final OutboxPublisher outbox;
     private final Clock clock;
     private final String baseUrl;
 
     public LoanNotificationConsumer(ProcessedEvents processed, LoanApplicationService loans,
-                                    NotificationService notifications, UserService users, OutboxPublisher outbox,
+                                    NotificationService notifications, UserClient users, OutboxPublisher outbox,
                                     Clock clock, @Value("${app.base-url}") String baseUrl) {
         this.processed = processed;
         this.loans = loans;
@@ -138,8 +138,8 @@ public class LoanNotificationConsumer {
     }
 
     private void sendMail(UUID userId, UUID eventId, String subject, String cardUrl) {
-        UserEntity user = users.findById(userId).orElse(null);
-        if (user == null || !user.isEmailVerified() || user.getEmail() == null || user.getEmail().isBlank()) {
+        EmailDto user = users.email(userId).orElse(null);
+        if (user == null || !user.emailVerified() || user.email() == null || user.email().isBlank()) {
             return;
         }
         String body = "Здравствуйте!\n\n" + subject + ".\n"
@@ -148,6 +148,6 @@ public class LoanNotificationConsumer {
         // Детерминированный eventId письма: при повторной обработке MailSendConsumer не отправит второе письмо.
         UUID mailEventId = UUID.nameUUIDFromBytes(("loan-mail:" + eventId).getBytes(StandardCharsets.UTF_8));
         outbox.publish(RabbitMailConfig.MAIL_REQUESTED_RK, "mail", userId,
-                new MailRequested(mailEventId, clock.instant(), user.getEmail(), subject, body));
+                new MailRequested(mailEventId, clock.instant(), user.email(), subject, body));
     }
 }
