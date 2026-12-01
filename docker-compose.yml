@@ -303,7 +303,9 @@ services:
       start_period: 40s
 
   mortgage-service:
-    build: ./mortgage-service
+    build:
+      context: .
+      dockerfile: mortgage-service/Dockerfile
     depends_on:
       db-init: { condition: service_completed_successfully }
       mongo: { condition: service_healthy }
@@ -333,7 +335,9 @@ services:
       start_period: 40s
 
   pdf-service:
-    build: ./pdf-service
+    build:
+      context: .
+      dockerfile: pdf-service/Dockerfile
     depends_on:
       mongo: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
@@ -358,7 +362,9 @@ services:
       start_period: 40s
 
   notification-service:
-    build: ./notification-service
+    build:
+      context: .
+      dockerfile: notification-service/Dockerfile
     depends_on:
       db-init: { condition: service_completed_successfully }
       postgres: { condition: service_healthy }
