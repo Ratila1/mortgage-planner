@@ -56,17 +56,14 @@ public class NotificationService {
         }
     }
 
-    /** Лента уведомлений пользователя с пагинацией. */
     public Page<Notification> getUserNotifications(UUID userId, Pageable pageable) {
         return notificationRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable);
     }
 
-    /** Количество непрочитанных уведомлений. */
     public long countUnread(UUID userId) {
         return notificationRepository.countByUserIdAndReadFalse(userId);
     }
 
-    /** Помечает уведомление как прочитанное. */
     @Transactional
     public void markAsRead(UUID notificationId, UUID userId) {
         notificationRepository.findById(notificationId)
@@ -102,13 +99,11 @@ public class NotificationService {
                 });
     }
 
-    /** Инвалидирует кэш шаблона. */
     public void invalidateTemplateCache(String code, String locale) {
         String key = TEMPLATE_CACHE_PREFIX + code + ":" + locale;
         redis.delete(key);
     }
 
-    /** Сохраняет/обновляет шаблон и инвалидирует кэш. */
     @Transactional
     public MailTemplate saveTemplate(MailTemplate template) {
         MailTemplate saved = mailTemplateRepository.save(template);

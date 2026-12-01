@@ -55,7 +55,7 @@ class PdfDocumentServiceTest {
                 });
 
         PdfDocument saved = service.save("evt-1", "scenario", "owner-1", "mortgage-scenario",
-                "file.pdf", new byte[]{1, 2, 3});
+                "file.pdf", new byte[]{1, 2, 3}, "calc-123");
 
         assertThat(saved.id()).isEqualTo("doc-1");
         assertThat(saved.eventId()).isEqualTo("evt-1");
@@ -76,7 +76,7 @@ class PdfDocumentServiceTest {
         when(repository.existsByEventId("evt-1")).thenReturn(true);
         when(repository.findByEventId("evt-1")).thenReturn(Optional.of(existing));
 
-        PdfDocument saved = service.save("evt-1", "scenario", "owner-1", "t", "file.pdf", new byte[]{1, 2, 3});
+        PdfDocument saved = service.save("evt-1", "scenario", "owner-1", "t", "file.pdf", new byte[]{1, 2, 3}, "calc-123");
 
         assertThat(saved).isEqualTo(existing);
         verify(repository).findByEventId("evt-1");

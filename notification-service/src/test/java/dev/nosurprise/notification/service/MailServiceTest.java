@@ -3,6 +3,7 @@ package dev.nosurprise.notification.service;
 import dev.nosurprise.common.event.MailRequested;
 import dev.nosurprise.notification.domain.MailTemplate;
 import dev.nosurprise.notification.repository.MailTemplateRepository;
+import dev.nosurprise.notification.service.MailTemplateNotFoundException;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.DisplayName;
@@ -89,14 +90,13 @@ class MailServiceTest {
     }
 
     @Test
-    @DisplayName("при отсутствии шаблона ничего не отправляет")
+    @DisplayName("при отсутствии шаблона бросает MailTemplateNotFoundException")
     void sendFromTemplateMissingTemplate() throws Exception {
         when(notificationService.getTemplate("unknown", "ru")).thenReturn(Optional.empty());
 
         MailService service = createService();
-        service.sendFromTemplate("user@example.com", "unknown", "ru", Map.of());
-
-        verify(mailSender, never()).send(any(MimeMessage.class));
+        assertThatThrownBy(() -> service.sendFromTemplate("user@example.com", "unknown", "ru", Map.of()))
+                .isInstanceOf(MailTemplateNotFoundException.class);
     }
 
     @Test

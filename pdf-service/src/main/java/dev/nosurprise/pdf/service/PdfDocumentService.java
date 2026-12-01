@@ -49,7 +49,7 @@ public class PdfDocumentService {
      * @return существующий или только что созданный метаданные документа
      */
     public PdfDocument save(String eventId, String ownerType, String ownerId, String template,
-                            String fileName, byte[] pdfBytes) {
+                            String fileName, byte[] pdfBytes, String dataRef) {
         if (repository.existsByEventId(eventId)) {
             return repository.findByEventId(eventId)
                     .orElseThrow(() -> new IllegalStateException("eventId exists but document not found: " + eventId));
@@ -70,6 +70,7 @@ public class PdfDocumentService {
                             "contentType", "application/pdf",
                             "sizeBytes", (long) pdfBytes.length,
                             "sha256", sha256,
+                            "dataRef", dataRef,
                             "createdAt", Instant.now(clock)));
         } catch (RuntimeException ex) {
             // Повторная доставка могла опередить проверку existsByEventId.
@@ -101,32 +102,22 @@ public class PdfDocumentService {
         }
     }
 
-    /** Находит метаданные по pdfId (GridFS ObjectId в строке). */
     public PdfDocument findById(String pdfId) {
         return repository.findById(pdfId)
                 .orElseThrow(() -> new PdfNotFoundException("pdf not found: " + pdfId));
     }
 
-    /** Проверка идемпотентности: существует ли документ с таким eventId. */
     public boolean existsByEventId(String eventId) {
         return repository.existsByEventId(eventId);
     }
 
-    /** Находит метаданные по eventId (для повторной публикации pdf.ready). */
     public PdfDocument findByEventId(String eventId) {
         return repository.findByEventId(eventId)
                 .orElseThrow(() -> new PdfNotFoundException("pdf not found by eventId: " + eventId));
     }
 
-    /** Список метаданных по ownerType + ownerId (с пагинацией). */
     public Page<PdfDocument> findByOwner(String ownerType, String ownerId, Pageable pageable) {
         return repository.findByOwnerTypeAndOwnerId(ownerType, ownerId, pageable);
-    }
-
-    /** Отдаёт GridFS-ресурс файла по pdfId. */
-    public GridFsResource getResource(String pdfId) {
-        PdfDocument document = findById(pdfId);
-        return getResource(document);
     }
 
     /** Отдаёт GridFS-ресурс файла по метаданным документа (без повторного поиска в БД). */

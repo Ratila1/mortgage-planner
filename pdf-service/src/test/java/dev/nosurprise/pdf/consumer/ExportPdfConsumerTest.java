@@ -41,13 +41,15 @@ class ExportPdfConsumerTest {
         dev.nosurprise.pdf.domain.PdfDocument saved = new dev.nosurprise.pdf.domain.PdfDocument(
                 UUID.randomUUID().toString(), event.eventId().toString(), "scenario", event.ownerId().toString(),
                 "mortgage-scenario", "doc.pdf", "gridfs-1", "application/pdf", 3, "sha", Instant.now());
-        when(documentService.save(anyString(), anyString(), anyString(), anyString(), anyString(), any(byte[].class)))
+        when(documentService.save(anyString(), anyString(), anyString(), anyString(), anyString(), any(byte[].class),
+                anyString()))
                 .thenReturn(saved);
 
         ExportPdfConsumer consumer = new ExportPdfConsumer(documentService, pdfGenerator, pdfReadyPublisher);
         consumer.on(event);
 
-        verify(documentService).save(anyString(), anyString(), anyString(), anyString(), anyString(), any(byte[].class));
+        verify(documentService).save(anyString(), anyString(), anyString(), anyString(), anyString(),
+                any(byte[].class), anyString());
         verify(pdfReadyPublisher).publish(any(dev.nosurprise.common.event.PdfReady.class));
     }
 
@@ -71,7 +73,8 @@ class ExportPdfConsumerTest {
         ExportPdfConsumer consumer = new ExportPdfConsumer(documentService, pdfGenerator, pdfReadyPublisher);
         consumer.on(event);
 
-        verify(documentService, never()).save(anyString(), anyString(), anyString(), anyString(), anyString(), any(byte[].class));
+        verify(documentService, never()).save(anyString(), anyString(), anyString(), anyString(), anyString(),
+                any(byte[].class), anyString());
         // Повторная доставка не пересоздаёт PDF, но гарантирует публикацию pdf.ready.
         verify(pdfReadyPublisher).publish(any(dev.nosurprise.common.event.PdfReady.class));
     }

@@ -1,6 +1,7 @@
 package dev.nosurprise.notification.service;
 
 import dev.nosurprise.common.event.MailRequested;
+import dev.nosurprise.common.exception.ApplicationException;
 import dev.nosurprise.notification.domain.MailTemplate;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
@@ -53,12 +54,9 @@ public class MailService {
      */
     public void sendFromTemplate(String to, String templateCode, String locale,
                                  Map<String, String> data) {
-        Optional<MailTemplate> templateOpt = notificationService.getTemplate(templateCode, locale);
-        if (templateOpt.isEmpty()) {
-            log.warn("Mail template not found: code={}, locale={}", templateCode, locale);
-            return;
-        }
-        MailTemplate template = templateOpt.get();
+        MailTemplate template = notificationService.getTemplate(templateCode, locale)
+                .orElseThrow(() -> new MailTemplateNotFoundException(
+                        "Mail template not found: code=" + templateCode + ", locale=" + locale));
 
         String subject = replacePlaceholders(template.getSubject(), data);
         String body = replacePlaceholders(template.getBodyTemplate(), data);
@@ -102,8 +100,15 @@ public class MailService {
 }
 
 /** Исключение при ошибке отправки email. */
-class MailSendException extends RuntimeException {
-    MailSendException(String message, Throwable cause) {
+public class MailSendException extends ApplicationException {
+    public MailSendException(String message, Throwable cause) {
         super(message, cause);
+    }
+}
+
+/** Исключение когда шаблон письма не найден. */
+public class MailTemplateNotFoundException extends ApplicationException {
+    public MailTemplateNotFoundException(String message) {
+        super(message);
     }
 }

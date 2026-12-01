@@ -61,7 +61,8 @@ public class ExportPdfConsumer {
                         event.ownerId().toString(),
                         event.template(),
                         fileName,
-                        pdf);
+                        pdf,
+                        event.dataRef());
             } catch (RuntimeException ex) {
                 log.error("failed to process pdf export event {}", event.eventId(), ex);
                 throw ex;
