@@ -17,7 +17,5 @@ public interface OutboxEventRepository extends MongoRepository<OutboxEvent, Stri
 
     Page<OutboxEvent> findByStatusOrderByCreatedAtAsc(String status, Pageable pageable);
 
-    long countByStatus(String status);
-
     boolean existsByEventId(String eventId);
 }

@@ -1,8 +1,11 @@
 package dev.nosurprise.mortgage.service;
 
 import dev.nosurprise.mortgage.domain.OfferDocument;
-import dev.nosurprise.mortgage.domain.OutboxEvent;
 import dev.nosurprise.mortgage.repository.OfferRepository;
+import dev.nosurprise.mortgage.web.dto.CreateOfferRequest;
+import dev.nosurprise.mortgage.web.dto.UpdateOfferRequest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,13 +57,13 @@ public class OfferService {
     }
 
     /** Админ: список всех офферов с пагинацией. */
-    public org.springframework.data.domain.Page<dev.nosurprise.mortgage.domain.OfferDocument> getAllOffers(org.springframework.data.domain.Pageable pageable) {
+    public Page<OfferDocument> getAllOffers(Pageable pageable) {
         return repository.findAll(pageable);
     }
 
     /** Админ: создание оффера. */
     @Transactional
-    public OfferDocument create(dev.nosurprise.mortgage.web.dto.CreateOfferRequest request) {
+    public OfferDocument create(CreateOfferRequest request) {
         String offerId = UUID.randomUUID().toString();
         OfferDocument offer = new OfferDocument(
                 offerId, request.bankName(), request.productName(),
@@ -72,7 +75,7 @@ public class OfferService {
 
     /** Админ: обновление оффера. */
     @Transactional
-    public OfferDocument update(String offerId, dev.nosurprise.mortgage.web.dto.UpdateOfferRequest request) {
+    public OfferDocument update(String offerId, UpdateOfferRequest request) {
         OfferDocument offer = repository.findByOfferId(offerId)
                 .orElseThrow(() -> new OfferNotFoundException("offer not found: " + offerId));
 

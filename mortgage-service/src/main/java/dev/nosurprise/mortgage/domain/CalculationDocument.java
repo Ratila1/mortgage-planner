@@ -45,26 +45,6 @@ public class CalculationDocument {
     // Конструкторы
     public CalculationDocument() {}
 
-    public CalculationDocument(String calcId, String userId, BigDecimal amount, BigDecimal annualRate,
-                               int years, String paymentType, BigDecimal monthlyPayment,
-                               BigDecimal totalPayment, BigDecimal totalInterest, BigDecimal totalPrincipal,
-                               BigDecimal totalEarlyRepayment, List<ScheduleRowDocument> schedule) {
-        this.calcId = calcId;
-        this.userId = userId;
-        this.amount = amount;
-        this.annualRate = annualRate;
-        this.years = years;
-        this.paymentType = paymentType;
-        this.monthlyPayment = monthlyPayment;
-        this.totalPayment = totalPayment;
-        this.totalInterest = totalInterest;
-        this.totalPrincipal = totalPrincipal;
-        this.totalEarlyRepayment = totalEarlyRepayment;
-        this.schedule = schedule;
-        this.createdAt = Instant.now();
-        this.updatedAt = Instant.now();
-    }
-
     public CalculationDocument(String calcId, String offerId, String userId, BigDecimal amount, BigDecimal annualRate,
                                int years, String paymentType, BigDecimal monthlyPayment,
                                BigDecimal totalPayment, BigDecimal totalInterest, BigDecimal totalPrincipal,

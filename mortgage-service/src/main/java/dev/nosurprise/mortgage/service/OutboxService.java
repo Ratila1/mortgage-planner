@@ -31,7 +31,6 @@ public class OutboxService {
             return repository.findByEventId(event.getEventId()).orElseThrow();
         }
         event.setCreatedAt(Instant.now());
-        event.setStatus("NEW");
         return repository.save(event);
     }
 

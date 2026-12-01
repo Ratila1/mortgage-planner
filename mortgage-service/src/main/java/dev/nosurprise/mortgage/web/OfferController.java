@@ -10,6 +10,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -57,7 +58,7 @@ public class OfferController {
     @PostMapping("/admin/offers")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<OfferResponse> create(
-            @RequestBody CreateOfferRequest request) {
+            @Valid @RequestBody CreateOfferRequest request) {
         OfferDocument doc = offerService.create(request);
         return ResponseEntity.ok(toResponse(doc));
     }
@@ -66,7 +67,7 @@ public class OfferController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<OfferResponse> update(
             @PathVariable String offerId,
-            @RequestBody UpdateOfferRequest request) {
+            @Valid @RequestBody UpdateOfferRequest request) {
         OfferDocument doc = offerService.update(offerId, request);
         return ResponseEntity.ok(toResponse(doc));
     }
