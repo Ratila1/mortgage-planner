@@ -5,6 +5,10 @@ on:
     branches: [main, dev]
   push:
     branches: [main, dev]
+  # Ручной запуск: интеграционные job'ы и E2E объявлены с условием
+  # `github.event_name == 'workflow_dispatch'`, но сам триггер забыт — без него
+  # тяжёлые job'ы нельзя прогнать ни с ветки, ни перед мержем.
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
