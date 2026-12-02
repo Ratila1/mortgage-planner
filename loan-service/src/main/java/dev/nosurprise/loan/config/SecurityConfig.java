@@ -2,6 +2,7 @@ package dev.nosurprise.loan.config;
 
 import dev.nosurprise.common.ErrorCode;
 import dev.nosurprise.common.Problems;
+import dev.nosurprise.loan.LoanProperties;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;

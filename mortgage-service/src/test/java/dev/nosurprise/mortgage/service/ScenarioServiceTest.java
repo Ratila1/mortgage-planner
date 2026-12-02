@@ -9,7 +9,7 @@ import dev.nosurprise.mortgage.repository.CalculationRepository;
 import dev.nosurprise.mortgage.repository.ScenarioRepository;
 import dev.nosurprise.mortgage.web.dto.CreateScenarioRequest;
 import dev.nosurprise.mortgage.web.dto.UpdateScenarioRequest;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;

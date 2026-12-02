@@ -6,6 +6,7 @@ import org.springframework.amqp.core.Declarables;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
+import org.springframework.amqp.support.converter.JacksonJavaTypeMapper;
 import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.context.annotation.Bean;
@@ -101,9 +102,17 @@ public class RabbitConfig {
         );
     }
 
-    /** JSON-конвертер для RabbitTemplate: события-записы/читаются как JSON-records. */
+    /**
+     * JSON-конвертер для RabbitTemplate: события читаются как JSON-records.
+     * <p>
+     * Тип берём из параметра слушателя (INFERRED), а не из заголовка {@code __TypeId__}: издатели
+     * (auth-service, user-service, монолит) объявляют собственную копию события в своём пакете, и
+     * такого класса в этом сервисе нет — конвертация по заголовку падала с «Failed to convert message».
+     */
     @Bean
     MessageConverter jacksonJsonMessageConverter() {
-        return new JacksonJsonMessageConverter();
+        var converter = new JacksonJsonMessageConverter();
+        converter.setTypePrecedence(JacksonJavaTypeMapper.TypePrecedence.INFERRED);
+        return converter;
     }
 }

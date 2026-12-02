@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.containers.MongoDBContainer;
 import org.testcontainers.containers.RabbitMQContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -30,6 +31,7 @@ import static org.awaitility.Awaitility.await;
  * → публикация pdf.ready → идемпотентность по eventId.
  */
 @SpringBootTest
+@ActiveProfiles("integration")
 @Testcontainers
 @Tag("integration")
 @DisplayName("PDF flow: export.pdf.requested → GridFS → pdf.ready → idempotency")
@@ -74,13 +76,16 @@ class PdfFlowIntegrationTest {
                     assertThat(doc.sizeBytes()).isGreaterThan(0);
                 });
 
-        // Файл в GridFS (бакет pdfs → коллекция fs.files с метаданными bucket=pdfs)
+        // Файл в GridFS: бакет pdfs → коллекции pdfs.files / pdfs.chunks,
+        // метаданные загрузки лежат вложенным документом metadata.
         await().atMost(java.time.Duration.ofSeconds(60))
                 .untilAsserted(() -> {
                     Document file = mongoTemplate.getCollection("pdfs.files")
                             .find(new Document("metadata.eventId", eventId.toString())).first();
                     assertThat(file).isNotNull();
-                    assertThat(file.getString("contentType")).isEqualTo("application/pdf");
+                    Document metadata = file.get("metadata", Document.class);
+                    assertThat(metadata).isNotNull();
+                    assertThat(metadata.getString("contentType")).isEqualTo("application/pdf");
                 });
 
         // Повторная доставка того же eventId — не создаёт второй документ метаданных

@@ -285,9 +285,10 @@ services:
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
       APP_JWT_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
       APP_JWT_AUDIENCE: ${JWT_AUDIENCE:-nosurprise-api}
-      CLIENTS_USER: http://user-service:8082
-      CLIENTS_KYC: http://user-service:8082
-      CLIENTS_SMS: http://sms-verification-service:8091
+      CUSTOMER_SERVICE_URL: http://user-service:8082
+      KYC_SERVICE_URL: http://user-service:8082
+      USER_SERVICE_URL: http://user-service:8082
+      SMS_CLIENT_BASE_URL: http://sms-verification-service:8091
       KYC_RETENTION: 7d
     expose: ["8096"]
     healthcheck:
@@ -379,6 +380,8 @@ services:
       AUTH_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
       NOTIFICATION_SERVICE_TOKEN: ${SERVICE_TOKEN:?}
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
       SERVER_PORT: 8093
     expose: ["8093"]
     healthcheck:

@@ -1,0 +1,14 @@
+# Профиль integration: только переопределения поверх основного application.yml.
+# Файл с именем application.yml в src/test/resources подменял бы основной конфиг целиком
+# (включая spring.data.mongodb.gridfs.bucket), поэтому здесь только тестовые значения.
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: http://localhost:1/jwks
+
+app:
+  pdf:
+    service-token: pdf-service-secret-token
+    jwk-set-uri: http://localhost:1/jwks

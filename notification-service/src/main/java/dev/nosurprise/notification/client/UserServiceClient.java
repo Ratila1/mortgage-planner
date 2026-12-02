@@ -1,5 +1,6 @@
 package dev.nosurprise.notification.client;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -21,6 +22,7 @@ public class UserServiceClient {
 
     private final RestClient restClient;
 
+    @Autowired
     public UserServiceClient(@Value("${app.notification.user-service.base-url}") String baseUrl,
                              @Value("${app.notification.user-service.timeout:5s}") Duration timeout,
                              @Value("${app.notification.service-token}") String serviceToken) {
