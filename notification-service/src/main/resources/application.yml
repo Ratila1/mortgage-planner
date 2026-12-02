@@ -17,10 +17,6 @@ spring:
       maximum-pool-size: 10
   jpa:
     open-in-view: false
-  data:
-    web:
-      pageable:
-        max-page-size: 100
     hibernate:
       ddl-auto: validate
     properties:
@@ -46,6 +42,9 @@ spring:
           multiplier: 2
           max-interval: 4s
   data:
+    web:
+      pageable:
+        max-page-size: 100
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
@@ -78,6 +77,9 @@ app:
     issuer: ${AUTH_ISSUER:}
     audience: ${AUTH_AUDIENCE:mortgage-planner}
     service-token: ${NOTIFICATION_SERVICE_TOKEN:}
+    # Адрес отправителя: Mailpit в CI/локально не требует авторизации, но From обязан быть валидным.
+    mail:
+      from: ${MAIL_FROM:no-reply@nosurprise.local}
     # user-service для получения получателей рассылок
     user-service:
       base-url: ${USER_SERVICE_URL:http://localhost:8081}

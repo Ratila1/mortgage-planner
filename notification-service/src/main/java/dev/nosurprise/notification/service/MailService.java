@@ -33,7 +33,7 @@ public class MailService {
 
     public MailService(JavaMailSender mailSender,
                        NotificationService notificationService,
-                       @Value("${spring.mail.username:}") String fromAddress) {
+                       @Value("${app.notification.mail.from:no-reply@nosurprise.local}") String fromAddress) {
         this.mailSender = mailSender;
         this.notificationService = notificationService;
         this.fromAddress = fromAddress;

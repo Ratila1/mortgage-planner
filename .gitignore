@@ -22,3 +22,7 @@ work/
 opencode.jsonc
 docs/
 .env.local
+k6
+.cloud-attachments
+.freebuff
+.tmp-ci/

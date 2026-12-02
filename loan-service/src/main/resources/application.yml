@@ -108,6 +108,8 @@ app:
     sms: ${SMS_CLIENT_BASE_URL:http://localhost:8091}
     user: ${USER_SERVICE_URL:http://localhost:8095}
     kyc-retention: 7d
+    # Общий секрет HS256 для service-to-service вызовов (как у остальных сервисов).
+    jwt-secret: ${JWT_SECRET:}
 
 management:
   endpoints:

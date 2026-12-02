@@ -9,13 +9,13 @@ spring:
   threads:
     virtual:
       enabled: true
+  mongodb:
+    uri: ${MONGODB_URI:mongodb://localhost:27017/nosurprise_pdf}
   data:
     web:
       pageable:
         max-page-size: 100
-  data:
     mongodb:
-      uri: ${MONGODB_URI:mongodb://localhost:27017/nosurprise_pdf}
       gridfs:
         bucket: ${app.pdf.gridfs-bucket:pdfs}
   rabbitmq:

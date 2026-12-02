@@ -82,7 +82,7 @@ public class LoginLinkService {
         redis.opsForValue().set(LINK_KEY_PREFIX + sha256(token), user.get().id().toString(), LINK_TTL);
         String loginUrl = baseUrl + "/login?token=" + token;
         try {
-            publisher.publish("mail.requested", new MailRequested(UUID.randomUUID(), clock.instant(), normalized,
+            publisher.publish("mail.requested", new MailRequested(UUID.randomUUID(), clock.instant(), MailRequested.SCHEMA_VERSION, normalized,
                     "Ссылка для входа", "Войдите по ссылке: " + loginUrl
                     + " . Ссылка действительна 10 минут и работает один раз."));
         } catch (RuntimeException ex) {
