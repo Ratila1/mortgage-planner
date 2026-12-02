@@ -74,6 +74,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health/**").permitAll()
                         .requestMatchers("/api/offers").permitAll() // публичный список офферов
+                        .requestMatchers("/api/calc/**").permitAll() // публичный калькулятор и стресс-тест
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt
@@ -100,7 +101,9 @@ public class SecurityConfig {
         String expectedIssuer = issuer;
         String expectedAudience = audience;
         OAuth2TokenValidator<Jwt> validator = jwt -> {
-            if (!expectedIssuer.equals(jwt.getIssuer())) {
+            // Jwt.getIssuer() возвращает java.net.URL, поэтому сравниваем строковый claim "iss".
+            String actualIssuer = jwt.getClaimAsString("iss");
+            if (!expectedIssuer.equals(actualIssuer)) {
                 return OAuth2TokenValidatorResult.failure(
                         new OAuth2Error("invalid_issuer", "Invalid issuer", null));
             }
@@ -111,7 +114,6 @@ public class SecurityConfig {
             }
             return OAuth2TokenValidatorResult.success();
         };
-        decoder.setJwtValidator(validator);
         decoder.setJwtValidator(validator);
         return decoder;
     }

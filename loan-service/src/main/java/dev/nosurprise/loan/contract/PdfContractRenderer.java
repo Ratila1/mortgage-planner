@@ -51,11 +51,10 @@ public class PdfContractRenderer implements ContractRenderer {
             document.add(new Paragraph("Надбавка по типу займа: " + byn(data.modifier()), normal));
             document.add(new Paragraph("Сумма к возврату одним платежом в конце срока: " + byn(data.total()), normal));
             document.add(new Paragraph(" "));
-            document.add(new Paragraph("Предложение одобрено: " + format(data.decidedAt()), normal));
-            document.add(new Paragraph("Подписать договор нужно до: " + format(data.offerExpiresAt()), normal));
-            document.add(new Paragraph(" "));
-            document.add(new Paragraph("Договор подписывается простой электронной подписью: "
-                    + "кодом из SMS, отправленным на подтверждённый номер телефона заёмщика.", normal));
+            document.add(new Paragraph("Договор подписан при подаче заявки: " + format(data.signedAt()), normal));
+            document.add(new Paragraph("Заём выдан: " + format(data.issuedAt()), normal));
+            document.add(new Paragraph("Подпись подтверждена кодом из SMS на подтверждённый номер телефона "
+                    + "заёмщика при оформлении заявки.", normal));
             document.close();
             return out.toByteArray();
         } catch (Exception ex) {

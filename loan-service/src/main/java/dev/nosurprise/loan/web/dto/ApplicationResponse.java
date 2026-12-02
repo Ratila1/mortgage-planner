@@ -16,7 +16,7 @@ import java.util.UUID;
 public record ApplicationResponse(UUID id, UUID loanTypeId, String loanTypeName, String amount, int termDays,
                                   String dailyRate, String interest, String modifier, String total,
                                   String monthlyIncome, String debtLoadPercent, String status, boolean signedAtSubmit,
-                                  String rejectionReason, Instant offerExpiresAt, Instant createdAt,
+                                  String rejectionReason, Instant createdAt,
                                   LocalDate dueDate, LocalDate paidAt, Integer overdueDays,
                                   Long version, List<DocumentResponse> documents) {
 
@@ -33,7 +33,7 @@ public record ApplicationResponse(UUID id, UUID loanTypeId, String loanTypeName,
                 application.getStatus().name(), application.isSignedAtSubmit(),
                 // Причину видит клиент только при отказе; комментарий к одобрению — внутренний.
                 application.getStatus() == LoanStatus.REJECTED ? application.getDecisionComment() : null,
-                application.getOfferExpiresAt(), application.getCreatedAt(), application.getDueDate(),
+                application.getCreatedAt(), application.getDueDate(),
                 application.getPaidAt(), application.overdueDays(today), application.getVersion(), documents);
     }
 }

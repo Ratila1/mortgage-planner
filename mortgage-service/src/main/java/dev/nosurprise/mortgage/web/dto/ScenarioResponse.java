@@ -1,19 +1,15 @@
 package dev.nosurprise.mortgage.web.dto;
 
-import java.math.BigDecimal;
-
-/** Ответ сценария. */
+/**
+ * Ответ сценария в контракте фронтенда (§6.2).
+ */
 public record ScenarioResponse(
-        String scenarioId,
-        String calcId,
+        String id,
         String name,
-        String description,
-        BigDecimal amount,
-        BigDecimal annualRate,
-        Integer years,
-        String paymentType,
-        BigDecimal monthlyPayment,
-        BigDecimal totalPayment,
-        BigDecimal totalInterest,
-        BigDecimal totalOverpayment
+        ScenarioParamsResponse params,
+        ScenarioSummaryResponse summary,
+        String calcId,
+        String offerId,
+        String createdAt,
+        String updatedAt
 ) {}

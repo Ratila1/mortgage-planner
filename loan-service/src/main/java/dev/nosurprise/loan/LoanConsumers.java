@@ -7,7 +7,6 @@ import dev.nosurprise.loan.contract.ContractService;
 import dev.nosurprise.loan.history.CreditHistorySyncService;
 import dev.nosurprise.loan.scoring.ScoringCompleted;
 import dev.nosurprise.loan.scoring.ScoringResultService;
-import dev.nosurprise.loan.signing.SigningService;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 
@@ -21,25 +20,20 @@ public class LoanConsumers {
     private final ContractService contracts;
     private final CreditHistorySyncService creditHistory;
     private final ScoringResultService scoring;
-    private final SigningService signing;
-
     public LoanConsumers(ContractService contracts, CreditHistorySyncService creditHistory,
-                         ScoringResultService scoring, SigningService signing) {
+                         ScoringResultService scoring) {
         this.contracts = contracts;
         this.creditHistory = creditHistory;
         this.scoring = scoring;
-        this.signing = signing;
     }
 
     @RabbitListener(queues = RabbitConfig.CONTRACT_Q)
     public void onApproved(LoanApplicationEvent event) {
-        contracts.onApproved(event);
-    }
-
-    /** Договор сохранён — заявку, подписанную при подаче, можно перевести в ACTIVE без второго кода. */
-    @RabbitListener(queues = RabbitConfig.SIGN_AUTO_Q)
-    public void onContractReady(LoanApplicationEvent event) {
-        signing.autoSignOnContractReady(event);
+        if (LoanApplicationEvent.CONTRACT_REQUESTED.equals(event.status())) {
+            contracts.onRequested(event);
+        } else {
+            contracts.onApproved(event);
+        }
     }
 
     @RabbitListener(queues = RabbitConfig.CREDIT_HISTORY_Q)

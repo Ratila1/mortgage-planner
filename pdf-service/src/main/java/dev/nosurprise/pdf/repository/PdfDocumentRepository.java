@@ -17,6 +17,12 @@ public interface PdfDocumentRepository extends MongoRepository<PdfDocument, Stri
 
     Optional<PdfDocument> findByEventId(String eventId);
 
+    Optional<PdfDocument> findFirstByOwnerTypeAndOwnerIdAndDataRefOrderByCreatedAtDesc(
+            String ownerType, String ownerId, String dataRef);
+
+    Optional<PdfDocument> findFirstByOwnerTypeAndOwnerIdAndFileNameOrderByCreatedAtDesc(
+            String ownerType, String ownerId, String fileName);
+
     List<PdfDocument> findByOwnerTypeAndOwnerId(String ownerType, String ownerId);
 
     Page<PdfDocument> findByOwnerTypeAndOwnerId(String ownerType, String ownerId, Pageable pageable);

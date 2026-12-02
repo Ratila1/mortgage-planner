@@ -1,16 +1,18 @@
 package dev.nosurprise.mortgage.web.dto;
 
-import java.math.BigDecimal;
 import java.util.List;
 
-/** Ответ расчёта ипотеки. */
+/**
+ * Ответ POST /api/calc и GET /api/calc/{calcId} (§5). Все деньги — строки.
+ */
 public record CalcResponse(
         String calcId,
-        BigDecimal monthlyPayment,
-        BigDecimal totalPayment,
-        BigDecimal totalInterest,
-        BigDecimal totalPrincipal,
-        BigDecimal totalEarlyRepayment,
-        List<ScheduleRowResponse> schedule,
-        LoanSummaryResponse summary
+        String loanAmount,
+        String monthlyPayment,
+        String overpayment,
+        String totalPaid,
+        int termMonths,
+        /** null, если досрочных погашений не было. */
+        SavingsResponse savings,
+        List<ScheduleRowResponse> schedule
 ) {}

@@ -17,12 +17,14 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 
 
 /**
  * Внутренний REST API pdf-service для сервисов-заказчиков (доступ по X-Service-Token,
  * см. SecurityConfig). Контекст /pdf → полные пути:
  *   GET /pdf/api/internal/documents/{pdfId} — отдать файл
+ *   GET /pdf/api/internal/documents/scenario/{scenarioId}?ownerId=... — id PDF сценария
  *   GET /pdf/api/internal/documents?ownerType=&ownerId= — список метаданных
  */
 @RestController
@@ -33,6 +35,15 @@ public class PdfDocumentController {
 
     public PdfDocumentController(PdfDocumentService documentService) {
         this.documentService = documentService;
+    }
+
+    @GetMapping("/scenario/{scenarioId}")
+    public List<String> findScenarioPdfIds(
+            @PathVariable String scenarioId,
+            @RequestParam String ownerId) {
+        return documentService.findLatestByOwnerAndDataRef("scenario", ownerId, scenarioId)
+                .map(document -> List.of(document.id()))
+                .orElseGet(List::of);
     }
 
     @GetMapping("/{pdfId}")

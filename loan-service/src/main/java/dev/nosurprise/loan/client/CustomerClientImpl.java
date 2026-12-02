@@ -2,16 +2,17 @@ package dev.nosurprise.loan.client;
 
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
-import dev.nosurprise.loan.config.ServiceTokenProvider;
+import dev.nosurprise.loan.config.InternalServiceTokenProvider;
 
 import java.math.BigDecimal;
 
 public class CustomerClientImpl implements CustomerClient {
 
     private final RestClient rest;
-    private final ServiceTokenProvider serviceTokenProvider;
+    private final InternalServiceTokenProvider serviceTokenProvider;
 
-    public CustomerClientImpl(RestClient.Builder builder, String baseUrl, ServiceTokenProvider serviceTokenProvider) {
+    public CustomerClientImpl(RestClient.Builder builder, String baseUrl,
+                              InternalServiceTokenProvider serviceTokenProvider) {
         this.rest = builder.baseUrl(baseUrl).build();
         this.serviceTokenProvider = serviceTokenProvider;
     }
@@ -20,7 +21,7 @@ public class CustomerClientImpl implements CustomerClient {
     public CustomerProfile getProfile(String userId) {
         ProfileDto dto = rest.get()
                 .uri("/internal/v1/users/{id}/profile", userId)
-                .header("X-Service-Token", serviceTokenProvider.token("loan-service"))
+                .header("X-Service-Token", serviceTokenProvider.token())
                 .retrieve()
                 .body(ProfileDto.class);
         if (dto == null) {
@@ -41,7 +42,7 @@ public class CustomerClientImpl implements CustomerClient {
                 profile.country(), profile.city());
         ProfileDto dto = rest.put()
                 .uri("/internal/v1/users/{id}/profile", userId)
-                .header("X-Service-Token", serviceTokenProvider.token("loan-service"))
+                .header("X-Service-Token", serviceTokenProvider.token())
                 .body(request)
                 .retrieve()
                 .body(ProfileDto.class);
@@ -59,7 +60,7 @@ public class CustomerClientImpl implements CustomerClient {
         try {
             rest.get()
                     .uri("/internal/v1/users/{id}/profile", userId)
-                    .header("X-Service-Token", serviceTokenProvider.token("loan-service"))
+                    .header("X-Service-Token", serviceTokenProvider.token())
                     .retrieve()
                     .body(ProfileDto.class);
             return true;
@@ -72,7 +73,7 @@ public class CustomerClientImpl implements CustomerClient {
     public String getKycDocumentId(String userId) {
         KycDto dto = rest.get()
                 .uri("/internal/v1/users/{id}/kyc/latest", userId)
-                .header("X-Service-Token", serviceTokenProvider.token("loan-service"))
+                .header("X-Service-Token", serviceTokenProvider.token())
                 .retrieve()
                 .body(KycDto.class);
         if (dto == null || !dto.contentAvailable()) {

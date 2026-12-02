@@ -74,11 +74,9 @@ app:
     retention: 7d
     processed-retention: 30d
   loan:
-    offer-ttl-business-days: 5
     business-zone: Europe/Minsk
     debt-load-warning-percent: 50
     overdue-cron: "0 10 0 * * *"
-    expiry-interval: 60s
     kyc-retention-cron: "0 15 3 * * *"
     credit-history-reconcile-delay: 15m
     credit-history-reconcile-cron: "0 5 * * * *"

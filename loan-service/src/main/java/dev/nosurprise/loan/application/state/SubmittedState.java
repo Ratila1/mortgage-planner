@@ -6,7 +6,7 @@ import java.util.Set;
 
 /**
  * Статус "На рассмотрении" (SUBMITTED).
- * Допустимые переходы: отменена, одобрена, отклонена.
+ * Допустимые переходы: отменена, выдана, отклонена.
  */
 public final class SubmittedState implements LoanState {
 
@@ -22,7 +22,7 @@ public final class SubmittedState implements LoanState {
 
     @Override
     public Set<LoanStatus> allowedTransitions() {
-        return Set.of(LoanStatus.CANCELLED, LoanStatus.APPROVED, LoanStatus.REJECTED);
+        return Set.of(LoanStatus.CANCELLED, LoanStatus.ACTIVE, LoanStatus.REJECTED);
     }
 
     @Override

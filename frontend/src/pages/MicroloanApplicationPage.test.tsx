@@ -330,4 +330,23 @@ describe('MicroloanApplicationPage phone gate', () => {
     expect(uploadSpy).toHaveBeenCalledWith(newFile);
     expect(await api.listMyMicroloanApplications()).toHaveLength(1);
   }, 20000);
+
+  it('keeps the selected passport visible after uploading it before requesting the code', async () => {
+    await renderForm();
+    const realUpload = api.uploadPassport.bind(api);
+    const uploadSpy = vi.spyOn(api, 'uploadPassport').mockImplementation((file) => realUpload(file));
+    fillForm();
+
+    const passportFile = new File(['replacement passport'], 'replacement.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText('Выбрать файл'), { target: { files: [passportFile] } });
+    await requestCode();
+
+    expect(screen.getByLabelText('Выбран файл: replacement.png')).toBeInTheDocument();
+    expect(uploadSpy).toHaveBeenCalledTimes(1);
+
+    confirmWith('1234');
+    expect(await screen.findByText('Список заявок открыт', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(uploadSpy).toHaveBeenCalledTimes(1);
+    expect(await api.listMyMicroloanApplications()).toHaveLength(1);
+  }, 20000);
 });

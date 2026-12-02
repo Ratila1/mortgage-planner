@@ -224,7 +224,6 @@ function mapApplication(raw: Raw): MicroloanApplication {
     status: raw.status as MicroloanApplicationStatus,
     signedAtSubmit: Boolean(raw.signedAtSubmit),
     rejectionReason: raw.rejectionReason ? String(raw.rejectionReason) : null,
-    offerExpiresAt: raw.offerExpiresAt ? String(raw.offerExpiresAt) : null,
     createdAt: String(raw.createdAt),
     dueDate: raw.dueDate ? String(raw.dueDate) : null,
     overdueDays: raw.overdueDays == null ? null : Number(raw.overdueDays),
@@ -339,7 +338,6 @@ function mapAdminApplicationCard(raw: Raw): AdminMicroloanApplicationCard {
     decidedBy: raw.decidedBy ? String(raw.decidedBy) : null,
     decidedAt: raw.decidedAt ? String(raw.decidedAt) : null,
     decisionComment: raw.decisionComment ? String(raw.decisionComment) : null,
-    offerExpiresAt: raw.offerExpiresAt ? String(raw.offerExpiresAt) : null,
     closedAt: raw.closedAt ? String(raw.closedAt) : null,
     dueDate: raw.dueDate ? String(raw.dueDate) : null,
     paidAt: raw.paidAt ? String(raw.paidAt) : null,
@@ -431,7 +429,29 @@ export const httpApi: Api = {
   requestPdfExport: (id) => request<void>('POST', `/api/scenarios/${encodeURIComponent(id)}/export/pdf`),
   downloadPdf: async (id) => (await send('GET', `/api/scenarios/${encodeURIComponent(id)}/pdf`)).blob(),
 
-  listNotifications: () => request<AppNotification[]>('GET', '/api/notifications'),
+  listNotifications: async () => {
+    const response = await request<unknown>('GET', '/api/notifications?page=0&size=100');
+    const content = Array.isArray(response)
+      ? response
+      : (response as { content?: unknown } | null)?.content;
+    if (!Array.isArray(content)) {
+      throw new Error('Некорректный ответ API уведомлений');
+    }
+    return content.map((item) => {
+      const notification = item as Record<string, unknown>;
+      const rawType = String(notification.type ?? 'UNKNOWN');
+      return {
+        id: String(notification.id),
+        type: rawType.replaceAll('.', '_').toUpperCase(),
+        title: typeof notification.title === 'string' ? notification.title : undefined,
+        payload: (notification.payload ?? (typeof notification.body === 'string'
+          ? { message: notification.body }
+          : null)) as AppNotification['payload'],
+        read: Boolean(notification.read),
+        createdAt: String(notification.createdAt),
+      };
+    });
+  },
   markNotificationRead: (id) => request<void>('POST', `/api/notifications/${encodeURIComponent(id)}/read`),
 
   listOffers: () => request<BankOffer[]>('GET', '/api/offers'),
@@ -502,6 +522,8 @@ export const httpApi: Api = {
   // Карточка своей заявки: условия, статус и документы (договор появляется после одобрения).
   getMicroloanApplication: async (id) =>
     mapApplication(await request<Raw>('GET', `/api/loans/applications/${encodeURIComponent(id)}`)),
+  requestContract: (id) =>
+    request<void>('POST', `/api/loans/applications/${encodeURIComponent(id)}/documents/contract/request`),
   // Договор отдаётся с Bearer — качаем fetch'ем, а не ссылкой.
   downloadContract: async (downloadUrl) => {
     if (typeof downloadUrl !== 'string' || !downloadUrl.startsWith('/api/')) {
@@ -510,9 +532,6 @@ export const httpApi: Api = {
     return (await send('GET', downloadUrl)).blob();
   },
   // Подпись договора (§3.10): 202 — код отправлен SMS; cooldown 60 c на все SMS пользователя.
-  requestSignatureCode: (id) => request<void>('POST', `/api/loans/applications/${encodeURIComponent(id)}/signature`),
-  confirmSignature: async (id, code) =>
-    mapApplication(await request<Raw>('POST', `/api/loans/applications/${encodeURIComponent(id)}/signature/confirm`, { code })),
   // Подтверждение телефона (условие подписи): 202 — код отправлен; 204 — подтверждено.
   requestPhoneVerification: () => request<void>('POST', '/api/me/phone/verification'),
   confirmPhoneVerification: (code) =>

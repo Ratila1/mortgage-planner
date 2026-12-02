@@ -158,12 +158,12 @@
 ### 5.1 Переходы
 
 ```
-SUBMITTED → APPROVED → ACTIVE ──(due_date прошла)──→ OVERDUE
+SUBMITTED ──(одобрено)──→ ACTIVE ──(due_date прошла)──→ OVERDUE
                          │                              │
                          └──→ REPAID ←──────────────────┘
 ```
 
-- При подписи договора: `due_date = дата подписи (Europe/Minsk) + term_days`.
+- При одобрении подписанной при подаче заявки: `due_date = дата выдачи (Europe/Minsk) + term_days`.
 - `LoanOverdueJob` (cron `app.loan.overdue-cron`, по умолчанию 00:10 по Минску; повторный запуск безопасен):
   `ACTIVE` с `due_date < сегодня` под `FOR UPDATE SKIP LOCKED` → `OVERDUE`, журнал, события
   `loan.application.overdue` (уведомление) и `loan.history.changed` (Mongo).

@@ -30,7 +30,7 @@ import java.util.HexFormat;
 import java.util.UUID;
 
 /**
- * Генерация договора после одобрения (MICROLOANS.md §3.10, §4.8). GridFS не участвует в транзакции Postgres,
+ * Генерация договора после выдачи займа (MICROLOANS.md §3.10, §4.8). GridFS не участвует в транзакции Postgres,
  * поэтому порядок такой: PDF → GridFS → транзакция Postgres (loan_documents + loan.contract.ready).
  * Уведомление клиенту уходит по loan.contract.ready, когда договор уже есть: иначе ссылка давала бы 404.
  */
@@ -69,6 +69,24 @@ public class ContractService {
     }
 
     public void onApproved(LoanApplicationEvent event) {
+        createContract(event);
+    }
+
+    public void onRequested(LoanApplicationEvent event) {
+        boolean alreadyGenerated = readTx.execute(status ->
+                documents.findByApplicationIdAndType(event.applicationId(), LoanDocument.TYPE_CONTRACT).isPresent());
+        if (alreadyGenerated) {
+            tx.executeWithoutResult(status -> {
+                if (processed.markProcessed(CONSUMER, event.eventId())) {
+                    publishReady(event);
+                }
+            });
+            return;
+        }
+        createContract(event);
+    }
+
+    private void createContract(LoanApplicationEvent event) {
         ContractData data = readTx.execute(status -> prepare(event.applicationId()));
         if (data == null) {
             return;
@@ -87,9 +105,7 @@ public class ContractService {
                 Instant now = clock.instant();
                 LoanDocument document = new LoanDocument(event.applicationId(), fileId.toHexString(), sha256, now);
                 documents.saveAndFlush(document);
-                outbox.publish(LoanRoutingKeys.CONTRACT_READY, LoanRoutingKeys.AGGREGATE, event.applicationId(),
-                        new LoanApplicationEvent(UUID.randomUUID(), now, event.applicationId(), event.userId(),
-                                LoanApplicationEvent.CONTRACT_READY));
+                publishReady(event);
             });
         } catch (DataIntegrityViolationException ex) {
             // Параллельная доставка уже сохранила договор (unique application_id, type): наш файл лишний.
@@ -107,11 +123,21 @@ public class ContractService {
         }
     }
 
-    /** null — договор не нужен: заявка уже не в APPROVED или договор уже есть (повторная доставка). */
+    private void publishReady(LoanApplicationEvent event) {
+        Instant now = clock.instant();
+        outbox.publish(LoanRoutingKeys.CONTRACT_READY, LoanRoutingKeys.AGGREGATE, event.applicationId(),
+                new LoanApplicationEvent(UUID.randomUUID(), now, event.applicationId(), event.userId(),
+                        LoanApplicationEvent.CONTRACT_READY));
+    }
+
+    /** null — договор не нужен: заём не выдан/не подписан при подаче или договор уже есть. */
     private ContractData prepare(UUID applicationId) {
         LoanApplication application = applications.findById(applicationId).orElse(null);
-        if (application == null || application.getStatus() != LoanStatus.APPROVED) {
-            log.info("application {} is not approved anymore, contract skipped", applicationId);
+        if (application == null
+                || !java.util.List.of(LoanStatus.ACTIVE, LoanStatus.OVERDUE, LoanStatus.REPAID)
+                        .contains(application.getStatus())
+                || !application.isSignedAtSubmit()) {
+            log.info("application {} is not issued and signed at submission, contract skipped", applicationId);
             return null;
         }
         if (documents.findByApplicationIdAndType(applicationId, LoanDocument.TYPE_CONTRACT).isPresent()) {
@@ -123,7 +149,7 @@ public class ContractService {
         return new ContractData(applicationId, typeName, applicant.getLastName(), applicant.getFirstName(),
                 applicant.getMiddleName(), applicant.getPhone(), application.getAmount(), application.getTermDays(),
                 terms.getDailyRate(), terms.getInterest(), terms.getModifier(), terms.getTotal(),
-                application.getDecidedAt(), application.getOfferExpiresAt());
+                application.getCreatedAt(), application.getDecidedAt());
     }
 
     /** PDF договора из GridFS. */

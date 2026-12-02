@@ -1,6 +1,8 @@
 package dev.nosurprise.common.outbox;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.amqp.core.MessageBuilder;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -11,12 +13,15 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
 /** Оправляет события из outbox_events в RabbitMQ. Запускается по расписанию. */
 @Component
 public class OutboxRelay {
+
+    private static final String EVENTS_EXCHANGE = "domain.events";
 
     private final OutboxEventRepository repository;
     private final RabbitTemplate rabbit;
@@ -46,7 +51,10 @@ public class OutboxRelay {
         List<OutboxEvent> events = repository.findUnpublished(batchSize);
         for (OutboxEvent event : events) {
             try {
-                rabbit.convertAndSend(event.getEventType(), event.getPayload());
+                rabbit.send(EVENTS_EXCHANGE, event.getEventType(), MessageBuilder
+                        .withBody(event.getPayload().getBytes(StandardCharsets.UTF_8))
+                        .setContentType(MessageProperties.CONTENT_TYPE_JSON)
+                        .build());
                 event.setPublishedAt(now);
                 repository.save(event);
                 jdbc.update("INSERT INTO processed_events (consumer, event_id) VALUES ('outbox-relay', ?) "

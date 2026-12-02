@@ -92,6 +92,12 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.CONFLICT, ErrorCode.PHONE_NOT_VERIFIED, ex.getMessage());
     }
 
+    /** Телефон не удалось привести к E.164: 400, как и прочая валидация формы. */
+    @ExceptionHandler(dev.nosurprise.profile.InvalidPhoneException.class)
+    ProblemDetail onInvalidPhone(RuntimeException ex) {
+        return problem(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, ex.getMessage());
+    }
+
     /** Several profiles share the phone; lookup must not silently pick one of them. */
     @ExceptionHandler(dev.nosurprise.profile.AmbiguousPhoneException.class)
     ProblemDetail onAmbiguousPhone(RuntimeException ex) {

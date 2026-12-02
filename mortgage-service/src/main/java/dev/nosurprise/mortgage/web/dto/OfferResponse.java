@@ -2,17 +2,16 @@ package dev.nosurprise.mortgage.web.dto;
 
 import java.math.BigDecimal;
 
-/** Ответ оффера. */
+/**
+ * Ответ оффера в контракте фронтенда (BankOffer).
+ * id — бизнес-идентификатор оффера; деньги и проценты — строками.
+ */
 public record OfferResponse(
-        String offerId,
+        String id,
         String bankName,
-        String productName,
-        BigDecimal baseRate,
-        BigDecimal margin,
-        BigDecimal minAmount,
-        BigDecimal maxAmount,
-        Integer minYears,
-        Integer maxYears,
+        String rate,
+        String minDownPaymentPercent,
+        Integer maxTermMonths,
         boolean active,
-        boolean special
+        String updatedAt
 ) {}

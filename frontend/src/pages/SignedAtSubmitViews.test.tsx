@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { api } from '../api';
-import { markLegacyApplication, resetMockState, setApplicationStatus } from '../api/mock';
+import { resetMockState } from '../api/mock';
 import { MicroloanApplicationsPage } from './MicroloanApplicationsPage';
 import { NotificationsPage } from './NotificationsPage';
 
@@ -45,49 +45,53 @@ function renderPage(page: ReactNode) {
 describe('signed-at-submit views', () => {
   afterEach(() => cleanup());
 
-  it('shows a stalled signed application without the signing code or deadline hint', async () => {
-    const id = await seedSignedApplication();
-    setApplicationStatus(id, 'APPROVED');
-
-    renderPage(<MicroloanApplicationsPage />);
-
-    expect(await screen.findByText('Ожидаем активацию займа', {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Подписать' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Подписать до/)).not.toBeInTheDocument();
-    expect(screen.queryByPlaceholderText('Код из SMS')).not.toBeInTheDocument();
-  }, 30000);
-
-  it('keeps the signing code and deadline for a legacy APPROVED application', async () => {
-    const id = await seedSignedApplication();
-    markLegacyApplication(id);
-    setApplicationStatus(id, 'APPROVED');
-
-    renderPage(<MicroloanApplicationsPage />);
-
-    expect(await screen.findByText(/Подписать до/, {}, { timeout: 5000 })).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', { name: 'Подписать' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Получить код по SMS' }, { timeout: 5000 }));
-    expect(await screen.findByPlaceholderText('Код из SMS')).toBeInTheDocument();
-    expect(screen.queryByText('Ожидаем активацию займа')).not.toBeInTheDocument();
-  }, 30000);
-
-  it('offers the contract download for an ACTIVE signed application', async () => {
+  it('issues the loan immediately after admin approval without a second signing step', async () => {
     await seedSignedApplication();
 
     renderPage(<MicroloanApplicationsPage />);
 
-    expect(await screen.findByRole('button', { name: 'Скачать договор' }, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByText('Заём выдан', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Подписать' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Подписать до/)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Код из SMS')).not.toBeInTheDocument();
   }, 30000);
 
-  it('renders the LOAN_ISSUED notification with the issued-loan title and contract link', async () => {
+  it('requests the contract and exposes the ready PDF in notifications', async () => {
+    await seedSignedApplication();
+
+    renderPage(<MicroloanApplicationsPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Запросить договор (PDF)' }, { timeout: 5000 }));
+    expect(await screen.findByText(/Готовим договор в PDF/)).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Уведомления →' })).toHaveAttribute('href', '/notifications');
+    expect(screen.queryByRole('button', { name: 'Подписать' })).not.toBeInTheDocument();
+
+    await new Promise((resolve) => setTimeout(resolve, 2200));
+    cleanup();
+    renderPage(<NotificationsPage />);
+    expect(await screen.findByText('Договор готов', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Скачать договор (PDF)' })).toBeInTheDocument();
+  }, 30000);
+
+  it('keeps the contract download available after the loan is repaid', async () => {
+    const applicationId = await seedSignedApplication();
+    await api.login('admin@test.com', 'password123');
+    await api.adminMarkMicroloanRepaid(applicationId);
+    await api.login('client@example.com', 'password123');
+
+    renderPage(<MicroloanApplicationsPage />);
+
+    expect(await screen.findByText('Погашен', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Запросить договор (PDF)' })).toBeInTheDocument();
+  }, 30000);
+
+  it('renders the LOAN_ISSUED notification without implying the PDF is ready', async () => {
     await seedSignedApplication();
 
     renderPage(<NotificationsPage />);
 
     expect(await screen.findByText('Заём выдан', {}, { timeout: 5000 })).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: 'Скачать договор (PDF)' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'К моим заявкам →' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Скачать договор (PDF)' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Вашу заявку на микрозайм одобрили/)).not.toBeInTheDocument();
   }, 30000);
 });

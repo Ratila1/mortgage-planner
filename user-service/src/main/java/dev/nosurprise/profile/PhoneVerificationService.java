@@ -2,15 +2,19 @@ package dev.nosurprise.profile;
 
 import dev.nosurprise.common.otp.CodeInvalidException;
 import dev.nosurprise.common.otp.OtpCooldown;
+import dev.nosurprise.common.outbox.OutboxPublisher;
 import dev.nosurprise.smsclient.SmsClient;
 import dev.nosurprise.smsclient.dto.SmsResponse;
 import dev.nosurprise.smsclient.dto.VerifyResponse;
 import dev.nosurprise.profile.event.PhoneChangedEvent;
+import dev.nosurprise.profile.event.PhoneVerificationRequestedMessage;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -35,15 +39,20 @@ public class PhoneVerificationService {
     private final SmsClient smsClient;
     private final OtpCooldown cooldown;
     private final StringRedisTemplate redisTemplate;
+    private final OutboxPublisher outbox;
+    private final Clock clock;
 
     public PhoneVerificationService(ProfileService profileService, SmsClient smsClient, OtpCooldown cooldown,
-                                    StringRedisTemplate redisTemplate) {
+                                    StringRedisTemplate redisTemplate, OutboxPublisher outbox, Clock clock) {
         this.profileService = profileService;
         this.smsClient = smsClient;
         this.cooldown = cooldown;
         this.redisTemplate = redisTemplate;
+        this.outbox = outbox;
+        this.clock = clock;
     }
 
+    @Transactional
     public void requestCode(UUID userId) {
         ProfileView profile = profileService.requireCompleteProfile(userId);
         String cooldownKey = COOLDOWN_KEY_PREFIX + userId;
@@ -55,6 +64,11 @@ public class PhoneVerificationService {
             // Код привязан и к smsId, и к номеру, на который он реально отправлен.
             redisTemplate.opsForValue().set(SMS_ID_PREFIX + userId, response.getId().toString(), BINDING_TTL);
             redisTemplate.opsForValue().set(PHONE_KEY_PREFIX + userId, profile.phone(), BINDING_TTL);
+            UUID verificationId = UUID.randomUUID();
+            outbox.publish("verification.requested", "phone-verification", verificationId,
+                    new PhoneVerificationRequestedMessage(UUID.randomUUID(), clock.instant(), verificationId,
+                            userId, "PHONE_VERIFICATION", userId.toString(), response.getId(),
+                            (int) BINDING_TTL.toMinutes()));
         } catch (RuntimeException e) {
             // SMS не ушла: пауза не нужна, пользователь может повторить сразу.
             clearBinding(userId);

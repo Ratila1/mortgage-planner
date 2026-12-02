@@ -7,10 +7,10 @@ import org.springframework.data.mongodb.core.mapping.Document;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
 /**
- * Документ расчёта ипотеки в MongoDB (§Этап C: коллекция calculations).
+ * Документ расчёта ипотеки в MongoDB (§6.2: коллекция calculations).
+ * Один документ на расчёт; деньги хранятся как BigDecimal.
  */
 @Document(collection = "calculations")
 public class CalculationDocument {
@@ -24,23 +24,39 @@ public class CalculationDocument {
     @Indexed
     private String offerId;
 
+    @Indexed
     private String userId;
 
+    private String paramsHash;
+
+    private BigDecimal price;
+    private BigDecimal downPayment;
+    private int termMonths;
+    private int actualTermMonths;
+
+    /** Сумма кредита = price − downPayment (историческое имя поля). */
     private BigDecimal amount;
     private BigDecimal annualRate;
     private int years;
     private String paymentType;
 
     private BigDecimal monthlyPayment;
+    /** Все выплаченные деньги (платежи + досрочные погашения). */
     private BigDecimal totalPayment;
+    /** Переплата = сумма начисленных процентов. */
     private BigDecimal totalInterest;
     private BigDecimal totalPrincipal;
     private BigDecimal totalEarlyRepayment;
+
+    private BigDecimal savingsOverpaymentSaved;
+    private Integer savingsMonthsSaved;
 
     private List<ScheduleRowDocument> schedule;
 
     private Instant createdAt;
     private Instant updatedAt;
+    /** TTL-индекс: null для расчётов пользователя (живут бессрочно). */
+    private Instant expireAt;
 
     // Конструкторы
     public CalculationDocument() {}
@@ -79,6 +95,21 @@ public class CalculationDocument {
     public String getUserId() { return userId; }
     public void setUserId(String userId) { this.userId = userId; }
 
+    public String getParamsHash() { return paramsHash; }
+    public void setParamsHash(String paramsHash) { this.paramsHash = paramsHash; }
+
+    public BigDecimal getPrice() { return price; }
+    public void setPrice(BigDecimal price) { this.price = price; }
+
+    public BigDecimal getDownPayment() { return downPayment; }
+    public void setDownPayment(BigDecimal downPayment) { this.downPayment = downPayment; }
+
+    public int getTermMonths() { return termMonths; }
+    public void setTermMonths(int termMonths) { this.termMonths = termMonths; }
+
+    public int getActualTermMonths() { return actualTermMonths; }
+    public void setActualTermMonths(int actualTermMonths) { this.actualTermMonths = actualTermMonths; }
+
     public BigDecimal getAmount() { return amount; }
     public void setAmount(BigDecimal amount) { this.amount = amount; }
 
@@ -106,6 +137,14 @@ public class CalculationDocument {
     public BigDecimal getTotalEarlyRepayment() { return totalEarlyRepayment; }
     public void setTotalEarlyRepayment(BigDecimal totalEarlyRepayment) { this.totalEarlyRepayment = totalEarlyRepayment; }
 
+    public BigDecimal getSavingsOverpaymentSaved() { return savingsOverpaymentSaved; }
+    public void setSavingsOverpaymentSaved(BigDecimal savingsOverpaymentSaved) {
+        this.savingsOverpaymentSaved = savingsOverpaymentSaved;
+    }
+
+    public Integer getSavingsMonthsSaved() { return savingsMonthsSaved; }
+    public void setSavingsMonthsSaved(Integer savingsMonthsSaved) { this.savingsMonthsSaved = savingsMonthsSaved; }
+
     public List<ScheduleRowDocument> getSchedule() { return schedule; }
     public void setSchedule(List<ScheduleRowDocument> schedule) { this.schedule = schedule; }
 
@@ -114,4 +153,7 @@ public class CalculationDocument {
 
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+
+    public Instant getExpireAt() { return expireAt; }
+    public void setExpireAt(Instant expireAt) { this.expireAt = expireAt; }
 }

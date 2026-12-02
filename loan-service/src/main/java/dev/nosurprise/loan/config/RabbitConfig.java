@@ -8,6 +8,8 @@ import org.springframework.amqp.core.Declarables;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
+import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
+import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -24,12 +26,10 @@ public class RabbitConfig {
     public static final String CONTRACT_Q = "loan.contract.q";
     public static final String CREDIT_HISTORY_Q = "loan.credit-history.q";
     public static final String SCORING_RESULT_Q = "loan.scoring-result.q";
-    public static final String SIGN_AUTO_Q = "loan.sign-auto.q";
     public static final String SCORING_REQUEST_Q = "credit-policy.scoring-request.q";
 
     private static final String NOTIFICATION_Q = "notification.loan.q";
     private static final String NOTIFICATION_DLQ_RK = "notification.loan";
-    private static final String SIGN_AUTO_DLQ_RK = "loan.sign-auto";
     private static final String SCORING_REQUEST_DLQ_RK = "credit-policy.scoring-request";
 
     @Bean
@@ -38,10 +38,10 @@ public class RabbitConfig {
         TopicExchange dlx = new TopicExchange(DLX_EXCHANGE, true, false);
         List<Declarable> declarables = new ArrayList<>();
 
-        addQueue(declarables, events, dlx, CONTRACT_Q, LoanRoutingKeys.APPROVED, List.of(LoanRoutingKeys.APPROVED));
+        addQueue(declarables, events, dlx, CONTRACT_Q, LoanRoutingKeys.APPROVED,
+                List.of(LoanRoutingKeys.APPROVED, LoanRoutingKeys.CONTRACT_REQUESTED));
         addQueue(declarables, events, dlx, CREDIT_HISTORY_Q, LoanRoutingKeys.HISTORY_CHANGED,
                 List.of(LoanRoutingKeys.HISTORY_CHANGED));
-        addQueue(declarables, events, dlx, SIGN_AUTO_Q, SIGN_AUTO_DLQ_RK, List.of(LoanRoutingKeys.CONTRACT_READY));
         addQueue(declarables, events, dlx, NOTIFICATION_Q, NOTIFICATION_DLQ_RK, List.of(
                 LoanRoutingKeys.CONTRACT_READY, LoanRoutingKeys.REJECTED,
                 LoanRoutingKeys.SIGNED, LoanRoutingKeys.EXPIRED, LoanRoutingKeys.REPAID, LoanRoutingKeys.OVERDUE));
@@ -50,6 +50,11 @@ public class RabbitConfig {
         addQueue(declarables, events, dlx, SCORING_REQUEST_Q, SCORING_REQUEST_DLQ_RK,
                 List.of(LoanRoutingKeys.SCORING_REQUESTED));
         return new Declarables(declarables);
+    }
+
+    @Bean
+    MessageConverter jacksonJsonMessageConverter() {
+        return new JacksonJsonMessageConverter();
     }
 
     private static void addQueue(List<Declarable> declarables, TopicExchange events, TopicExchange dlx,

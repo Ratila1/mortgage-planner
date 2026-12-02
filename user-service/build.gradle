@@ -34,6 +34,9 @@ dependencies {
     // phone verification: SMS codes and cooldown
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 
+    // libphonenumber for phone normalization (E.164) before storage
+    implementation 'com.googlecode.libphonenumber:libphonenumber:9.0.8'
+
     // outbox -> domain.events (user.blocked/unblocked/roles.changed/phone.changed)
     implementation 'org.springframework.boot:spring-boot-starter-amqp'
 

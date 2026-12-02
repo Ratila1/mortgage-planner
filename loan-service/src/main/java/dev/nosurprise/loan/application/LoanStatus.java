@@ -9,7 +9,6 @@ import dev.nosurprise.loan.application.state.LoanState;
  */
 public enum LoanStatus {
     SUBMITTED,
-    APPROVED,
     REJECTED,
     CANCELLED,
     ACTIVE,

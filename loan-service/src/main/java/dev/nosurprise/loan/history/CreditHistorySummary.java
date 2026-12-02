@@ -20,7 +20,7 @@ public record CreditHistorySummary(int totalLoans, Map<String, Integer> byStatus
                                    Map<String, Integer> incidentsByType, Instant firstSubmittedAt,
                                    int overdueLoans, int maxOverdueDays, boolean hasOverdueLoan) {
 
-    private static final List<String> ACTIVE = List.of("SUBMITTED", "APPROVED", "ACTIVE", "OVERDUE");
+    private static final List<String> ACTIVE = List.of("SUBMITTED", "ACTIVE", "OVERDUE");
 
     public static CreditHistorySummary of(List<CreditHistoryDocument> documents) {
         return of(documents, null);

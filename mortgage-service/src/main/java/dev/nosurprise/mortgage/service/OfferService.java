@@ -5,15 +5,12 @@ import dev.nosurprise.mortgage.domain.OutboxEvent;
 import dev.nosurprise.mortgage.repository.OfferRepository;
 import dev.nosurprise.mortgage.web.dto.CreateOfferRequest;
 import dev.nosurprise.mortgage.web.dto.UpdateOfferRequest;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -57,9 +54,9 @@ public class OfferService {
         return repository.findByActiveTrue();
     }
 
-    /** Админ: список всех офферов с пагинацией. */
-    public Page<OfferDocument> getAllOffers(Pageable pageable) {
-        return repository.findAll(pageable);
+    /** Админ: список всех офферов (фронтенд ждёт плоский массив). */
+    public List<OfferDocument> getAllOffers() {
+        return repository.findAll();
     }
 
     /** Админ: создание оффера. */
@@ -67,9 +64,8 @@ public class OfferService {
     public OfferDocument create(CreateOfferRequest request) {
         String offerId = UUID.randomUUID().toString();
         OfferDocument offer = new OfferDocument(
-                offerId, request.bankName(), request.productName(),
-                request.baseRate(), request.margin(), request.minAmount(), request.maxAmount(),
-                request.minYears(), request.maxYears(), request.active(), request.special()
+                offerId, request.bankName(), request.rate(),
+                request.minDownPaymentPercent(), request.maxTermMonths(), request.active()
         );
         return repository.save(offer);
     }
@@ -80,24 +76,19 @@ public class OfferService {
         OfferDocument offer = repository.findByOfferId(offerId)
                 .orElseThrow(() -> new OfferNotFoundException("offer not found: " + offerId));
 
-        BigDecimal oldRate = offer.getBaseRate().add(offer.getMargin());
+        BigDecimal oldRate = offer.getRate();
 
         if (request.bankName() != null) offer.setBankName(request.bankName());
-        if (request.productName() != null) offer.setProductName(request.productName());
-        if (request.baseRate() != null) offer.setBaseRate(request.baseRate());
-        if (request.margin() != null) offer.setMargin(request.margin());
-        if (request.minAmount() != null) offer.setMinAmount(request.minAmount());
-        if (request.maxAmount() != null) offer.setMaxAmount(request.maxAmount());
-        if (request.minYears() != null) offer.setMinYears(request.minYears());
-        if (request.maxYears() != null) offer.setMaxYears(request.maxYears());
+        if (request.rate() != null) offer.setRate(request.rate());
+        if (request.minDownPaymentPercent() != null) offer.setMinDownPaymentPercent(request.minDownPaymentPercent());
+        if (request.maxTermMonths() != null) offer.setMaxTermMonths(request.maxTermMonths());
         if (request.active() != null) offer.setActive(request.active());
-        if (request.special() != null) offer.setSpecial(request.special());
 
         offer.setUpdatedAt(Instant.now());
         OfferDocument saved = repository.save(offer);
 
-        BigDecimal newRate = saved.getBaseRate().add(saved.getMargin());
-        if (oldRate.compareTo(newRate) != 0) {
+        BigDecimal newRate = saved.getRate();
+        if (oldRate != null && newRate != null && oldRate.compareTo(newRate) != 0) {
             // Публикуем событие изменения ставки в outbox
             publishOfferRateChanged(saved.getOfferId(), oldRate, newRate);
         }
@@ -107,6 +98,6 @@ public class OfferService {
     /** Админ: удаление оффера. */
     @Transactional
     public void delete(String offerId) {
-        repository.deleteById(offerId);
+        repository.findByOfferId(offerId).ifPresent(repository::delete);
     }
 }

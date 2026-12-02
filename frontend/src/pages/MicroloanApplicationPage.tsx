@@ -55,6 +55,7 @@ function ApplicationForm({ prefill }: { prefill: PrefillState }) {
   const [profile, setProfile] = useState<CustomerProfileInput>(EMPTY_PROFILE);
   const [passport, setPassport] = useState<PassportStatus | null>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -141,7 +142,7 @@ function ApplicationForm({ prefill }: { prefill: PrefillState }) {
     try {
       if (file) {
         setPassport(await api.uploadPassport(file));
-        setFile(null);
+        setUploadedFile(file);
       }
       const saved = await api.saveProfile(profile);
       if (saved.phone !== phoneRef.current) {
@@ -187,9 +188,9 @@ function ApplicationForm({ prefill }: { prefill: PrefillState }) {
       setSubmitting(true);
       setSubmitError(null);
       try {
-        if (file) {
+        if (file && file !== uploadedFile) {
           setPassport(await api.uploadPassport(file));
-          setFile(null);
+          setUploadedFile(file);
         }
         await api.createMicroloanApplication({
           typeId: prefill.typeId,

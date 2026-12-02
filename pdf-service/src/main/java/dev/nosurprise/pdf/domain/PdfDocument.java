@@ -20,6 +20,7 @@ public record PdfDocument(
         @Indexed(unique = true) String eventId,
         String ownerType,      // "scenario" | "loan-contract" | ...
         String ownerId,
+        String dataRef,
         String template,
         String fileName,
         String gridfsFileId,   // ObjectId файла в GridFS бакете pdfs

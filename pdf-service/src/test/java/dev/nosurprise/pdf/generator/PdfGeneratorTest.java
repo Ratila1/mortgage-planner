@@ -1,6 +1,8 @@
 package dev.nosurprise.pdf.generator;
 
 import dev.nosurprise.common.event.ExportPdfRequested;
+import dev.nosurprise.pdf.client.ScenarioExportData;
+import dev.nosurprise.pdf.generator.PdfGenerator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -20,14 +22,14 @@ class PdfGeneratorTest {
         return new ExportPdfRequested(
                 UUID.randomUUID(), Instant.now(), ExportPdfRequested.SCHEMA_VERSION,
                 UUID.randomUUID(), "scenario", "mortgage-scenario", "calc-123",
-                "document.pdf");
+                "document.pdf", UUID.randomUUID(), UUID.randomUUID());
     }
 
     @Test
     @DisplayName("генерирует непустой PDF с корректным заголовком файла")
     void generatesPdf() {
         PdfGenerator generator = new PdfGenerator();
-        byte[] pdf = generator.generate(event(), List.of());
+        byte[] pdf = generator.generate(event(), ScenarioExportData.empty());
 
         assertThat(pdf).isNotEmpty();
         assertThat(new String(pdf, 0, 5)).startsWith("%PDF-");
@@ -38,7 +40,7 @@ class PdfGeneratorTest {
     void writesToStream() throws Exception {
         PdfGenerator generator = new PdfGenerator();
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-        generator.writePdf(event(), List.of(), out);
+        generator.writePdf(event(), ScenarioExportData.empty(), out);
 
         assertThat(out.toByteArray()).isNotEmpty();
         assertThat(new String(out.toByteArray(), 0, 5)).startsWith("%PDF-");

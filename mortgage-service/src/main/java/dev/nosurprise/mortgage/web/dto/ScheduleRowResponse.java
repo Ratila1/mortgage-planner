@@ -1,13 +1,13 @@
 package dev.nosurprise.mortgage.web.dto;
 
-import java.math.BigDecimal;
-
-/** Строка графика в ответе. */
+/**
+ * Строка графика (§5). Все суммы — строки.
+ */
 public record ScheduleRowResponse(
         int month,
-        BigDecimal payment,
-        BigDecimal principal,
-        BigDecimal interest,
-        BigDecimal earlyRepayment,
-        BigDecimal remainingBalance
+        String payment,
+        String principal,
+        String interest,
+        String earlyRepayment,
+        String balance
 ) {}

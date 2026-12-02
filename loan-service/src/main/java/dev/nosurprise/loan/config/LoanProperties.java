@@ -8,16 +8,13 @@ import java.time.ZoneId;
 import java.util.List;
 
 @ConfigurationProperties(prefix = "app.loan")
-public record LoanProperties(int offerTtlBusinessDays, ZoneId businessZone, BigDecimal debtLoadWarningPercent,
+public record LoanProperties(ZoneId businessZone, BigDecimal debtLoadWarningPercent,
                              Duration creditHistoryReconcileDelay, List<Integer> overdueReminderDays,
-                             String overdueCron, String expiryInterval, String kycRetentionCron,
+                             String overdueCron, String kycRetentionCron,
                              String creditHistoryReconcileCron, String creditHistoryCountCheckCron,
                              String stateMetricsDumpCron, String stateMetricsReportDir) {
 
     public LoanProperties {
-        if (offerTtlBusinessDays <= 0) {
-            offerTtlBusinessDays = 5;
-        }
         if (businessZone == null) {
             businessZone = ZoneId.of("Europe/Minsk");
         }
@@ -33,9 +30,6 @@ public record LoanProperties(int offerTtlBusinessDays, ZoneId businessZone, BigD
         overdueReminderDays = List.copyOf(overdueReminderDays);
         if (overdueCron == null) {
             overdueCron = "0 10 0 * * *";
-        }
-        if (expiryInterval == null) {
-            expiryInterval = "60s";
         }
         if (kycRetentionCron == null) {
             kycRetentionCron = "0 15 3 * * *";

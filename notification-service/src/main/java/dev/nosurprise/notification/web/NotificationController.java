@@ -36,11 +36,12 @@ public class NotificationController {
     }
 
     @GetMapping
-    public Page<Notification> getMyNotifications(
+    public Page<NotificationResponse> getMyNotifications(
             @AuthenticationPrincipal Jwt jwt,
             @PageableDefault(size = 20) Pageable pageable) {
         UUID userId = UUID.fromString(jwt.getSubject());
-        return notificationService.getUserNotifications(userId, pageable);
+        return notificationService.getUserNotifications(userId, pageable)
+                .map(NotificationResponse::from);
     }
 
     @GetMapping("/unread-count")

@@ -3,8 +3,11 @@ package dev.nosurprise.notification.domain;
 import jakarta.persistence.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -36,6 +39,10 @@ public class Notification {
 
     @Column(name = "body", columnDefinition = "TEXT")
     private String body;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "payload", columnDefinition = "jsonb")
+    private Map<String, Object> payload;
 
     @Column(name = "link")
     private String link;
@@ -81,6 +88,9 @@ public class Notification {
 
     public String getBody() { return body; }
     public void setBody(String body) { this.body = body; }
+
+    public Map<String, Object> getPayload() { return payload; }
+    public void setPayload(Map<String, Object> payload) { this.payload = payload; }
 
     public String getLink() { return link; }
     public void setLink(String link) { this.link = link; }

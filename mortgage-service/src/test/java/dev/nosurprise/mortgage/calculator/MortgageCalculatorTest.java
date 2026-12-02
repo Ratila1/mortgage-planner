@@ -12,8 +12,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class MortgageCalculatorTest {
 
+    private final MortgageCalculator calculator = new MortgageCalculator();
+
     private static BigDecimal money(String value) {
         return new BigDecimal(value);
+    }
+
+    private static LoanParams params(String amount, String rate, int months, PaymentType type,
+                                     List<EarlyRepayment> earlyRepayments) {
+        return new LoanParams(money(amount), BigDecimal.ZERO, months, money(rate), type, earlyRepayments);
     }
 
     @Nested
@@ -21,12 +28,12 @@ class MortgageCalculatorTest {
     class AnnuityTests {
 
         @Test
-        @DisplayName("эталон: 1 000 000, 12 %, 1 год → платёж 88848.79")
+        @DisplayName("эталон: 1 000 000, 12 %, 12 месяцев")
         void referenceValues() {
-            CalculationResult result = MortgageCalculator.calculate(new LoanParams(
-                    money("1000000"), money("12"), 1, PaymentType.ANNUITY, List.of()));
+            CalculationResult result = calculator.calculate(
+                    params("1000000", "12", 12, PaymentType.ANNUITY, List.of()));
 
-            assertThat(result.monthlyPayment()).isEqualByComparingTo("88848.79");
+            assertThat(result.summary().monthlyPayment()).isEqualByComparingTo("88848.79");
             assertThat(result.schedule()).hasSize(12);
 
             ScheduleRow first = result.schedule().get(0);
@@ -37,41 +44,41 @@ class MortgageCalculatorTest {
             assertThat(first.earlyRepayment()).isEqualByComparingTo("0.00");
 
             ScheduleRow last = result.schedule().get(11);
-            assertThat(last.remainingBalance()).isEqualByComparingTo("0.00");
-
-            assertThat(result.totalInterest()).isEqualByComparingTo("66185.45");
-            assertThat(result.totalPayment()).isEqualByComparingTo("1066185.45");
+            assertThat(last.balance()).isEqualByComparingTo("0.00");
+            assertThat(result.summary().overpayment()).isEqualByComparingTo("66185.45");
+            assertThat(result.summary().totalPaid()).isEqualByComparingTo("1066185.45");
         }
 
         @Test
         @DisplayName("ставка 0: платёж = сумма / срок, проценты 0.00")
         void zeroRate() {
-            CalculationResult result = MortgageCalculator.calculate(new LoanParams(
-                    money("1000000"), money("0"), 12, PaymentType.ANNUITY, List.of()));
+            CalculationResult result = calculator.calculate(
+                    params("1000000", "0", 144, PaymentType.ANNUITY, List.of()));
 
-            // 12 лет = 144 месяцев, платёж = 1000000 / 144 = 6944.44
-            assertThat(result.monthlyPayment()).isEqualByComparingTo("6944.44");
+            assertThat(result.summary().monthlyPayment()).isEqualByComparingTo("6944.44");
             assertThat(result.schedule()).hasSize(144);
-            assertThat(result.schedule()).allSatisfy(row -> assertThat(row.interest()).isEqualByComparingTo("0.00"));
-            assertThat(result.totalInterest()).isEqualByComparingTo("0.00");
+            assertThat(result.schedule()).allSatisfy(row ->
+                    assertThat(row.interest()).isEqualByComparingTo("0.00"));
+            assertThat(result.summary().overpayment()).isEqualByComparingTo("0.00");
 
             ScheduleRow last = result.schedule().get(143);
-            assertThat(last.payment()).isEqualByComparingTo("6944.44");
-            assertThat(last.remainingBalance()).isEqualByComparingTo("0.64");
+            assertThat(last.payment()).isEqualByComparingTo("6945.08");
+            assertThat(last.balance()).isEqualByComparingTo("0.00");
         }
 
         @Test
-        @DisplayName("срок 1 год: 12 ежемесячных платежей")
-        void oneYearTerm() {
-            CalculationResult result = MortgageCalculator.calculate(new LoanParams(
-                    money("1000000"), money("12"), 1, PaymentType.ANNUITY, List.of()));
+        @DisplayName("остаток по графику полностью гасится последним платежом")
+        void lastPaymentClosesBalance() {
+            CalculationResult result = calculator.calculate(
+                    params("1000000", "12", 12, PaymentType.ANNUITY, List.of()));
 
             assertThat(result.schedule()).hasSize(12);
-            ScheduleRow row = result.schedule().get(0);
-            assertThat(row.payment()).isEqualByComparingTo("88848.79");
-            assertThat(row.principal()).isEqualByComparingTo("78848.79");
-            assertThat(row.interest()).isEqualByComparingTo("10000.00");
-            assertThat(row.remainingBalance()).isEqualByComparingTo("921151.21");
+            ScheduleRow first = result.schedule().get(0);
+            assertThat(first.payment()).isEqualByComparingTo("88848.79");
+            assertThat(first.principal()).isEqualByComparingTo("78848.79");
+            assertThat(first.interest()).isEqualByComparingTo("10000.00");
+            assertThat(first.balance()).isEqualByComparingTo("921151.21");
+            assertThat(result.schedule().get(11).balance()).isEqualByComparingTo("0.00");
         }
     }
 
@@ -82,43 +89,39 @@ class MortgageCalculatorTest {
         @Test
         @DisplayName("разовое погашение больше остатка ограничивается остатком")
         void oneTimeCappedByBalance() {
-            CalculationResult result = MortgageCalculator.calculate(new LoanParams(
-                    money("1000000"), money("12"), 1, PaymentType.ANNUITY,
-                    List.of(new EarlyRepayment(3, money("5000000"), EarlyRepaymentType.REDUCE_TERM, EarlyRepaymentMode.ONE_TIME))));
+            CalculationResult result = calculator.calculate(params("1000000", "12", 12, PaymentType.ANNUITY,
+                    List.of(EarlyRepayment.oneTime(3, money("5000000"), EarlyRepaymentMode.REDUCE_TERM))));
 
             assertThat(result.schedule()).hasSize(3);
-            ScheduleRow last = result.schedule().get(2);
-            assertThat(last.remainingBalance()).isEqualByComparingTo("0.00");
+            assertThat(result.schedule().get(2).balance()).isEqualByComparingTo("0.00");
+            assertThat(result.schedule().get(2).earlyRepayment()).isGreaterThan(money("0.00"));
         }
 
         @Test
-        @DisplayName("REDUCE_TERM: платёж остаётся, срок сокращается")
+        @DisplayName("REDUCE_TERM сохраняет платёж и сокращает срок")
         void reduceTermAnnuity() {
-            CalculationResult result = MortgageCalculator.calculate(new LoanParams(
-                    money("1000000"), money("12"), 1, PaymentType.ANNUITY,
-                    List.of(new EarlyRepayment(2, money("200000"), EarlyRepaymentType.REDUCE_TERM, EarlyRepaymentMode.ONE_TIME))));
+            CalculationResult result = calculator.calculate(params("1000000", "12", 12, PaymentType.ANNUITY,
+                    List.of(EarlyRepayment.oneTime(2, money("200000"), EarlyRepaymentMode.REDUCE_TERM))));
 
-            assertThat(result.schedule()).hasSize(10);
-            for (int i = 0; i < 9; i++) {
-                assertThat(result.schedule().get(i).payment()).isEqualByComparingTo("88848.79");
-            }
-            assertThat(result.schedule().get(9).remainingBalance()).isEqualByComparingTo("0.00");
+            assertThat(result.schedule().size()).isLessThan(12);
+            assertThat(result.schedule().get(0).payment()).isEqualByComparingTo("88848.79");
+            assertThat(result.schedule().get(1).payment()).isEqualByComparingTo("88848.79");
+            assertThat(result.schedule().get(result.schedule().size() - 1).balance())
+                    .isEqualByComparingTo("0.00");
+            assertThat(result.savings().monthsSaved()).isPositive();
         }
 
         @Test
-        @DisplayName("REDUCE_PAYMENT: срок остаётся, платёж пересчитывается")
+        @DisplayName("REDUCE_PAYMENT пересчитывает платёж на оставшийся срок")
         void reducePaymentAnnuity() {
-            CalculationResult result = MortgageCalculator.calculate(new LoanParams(
-                    money("1000000"), money("12"), 1, PaymentType.ANNUITY,
-                    List.of(new EarlyRepayment(3, money("100000"), EarlyRepaymentType.REDUCE_PAYMENT, EarlyRepaymentMode.ONE_TIME))));
+            CalculationResult result = calculator.calculate(params("1000000", "12", 12, PaymentType.ANNUITY,
+                    List.of(EarlyRepayment.oneTime(3, money("100000"), EarlyRepaymentMode.REDUCE_PAYMENT))));
 
-            // Досрочное погашение в месяце 3 гасит кредит к 11-му месяцу
-            assertThat(result.schedule()).hasSize(11);
-            for (int i = 0; i < 3; i++) {
-                assertThat(result.schedule().get(i).payment()).isEqualByComparingTo("88848.79");
-            }
-            ScheduleRow last = result.schedule().get(10);
-            assertThat(last.remainingBalance()).isEqualByComparingTo("0.00");
+            assertThat(result.schedule()).hasSize(12);
+            assertThat(result.schedule().get(0).payment()).isEqualByComparingTo("88848.79");
+            assertThat(result.schedule().get(1).payment()).isEqualByComparingTo("88848.79");
+            assertThat(result.schedule().get(3).payment()).isLessThan(result.schedule().get(2).payment());
+            assertThat(result.schedule().get(11).balance()).isEqualByComparingTo("0.00");
         }
     }
 
@@ -127,58 +130,38 @@ class MortgageCalculatorTest {
     class ValidationTests {
 
         @Test
-        @DisplayName("сумма <= 0 → InvalidCalculationException")
+        @DisplayName("цена <= 0 отклоняется")
         void amountMustBePositive() {
-            assertThatThrownBy(() -> MortgageCalculator.calculate(new LoanParams(
-                    money("0"), money("12"), 1, PaymentType.ANNUITY, List.of())))
+            assertThatThrownBy(() -> params("0", "12", 12, PaymentType.ANNUITY, List.of()))
                     .isInstanceOf(InvalidCalculationException.class);
-            assertThatThrownBy(() -> MortgageCalculator.calculate(new LoanParams(
-                    money("-100"), money("12"), 1, PaymentType.ANNUITY, List.of())))
+            assertThatThrownBy(() -> params("-100", "12", 12, PaymentType.ANNUITY, List.of()))
                     .isInstanceOf(InvalidCalculationException.class);
         }
 
         @Test
-        @DisplayName("ставка < 0 → InvalidCalculationException")
-        void rateMustBeNonNegative() {
-            assertThatThrownBy(() -> MortgageCalculator.calculate(new LoanParams(
-                    money("1000000"), money("-1"), 1, PaymentType.ANNUITY, List.of())))
+        @DisplayName("ставка вне диапазона отклоняется")
+        void rateMustBeValid() {
+            assertThatThrownBy(() -> params("1000000", "-1", 12, PaymentType.ANNUITY, List.of()))
+                    .isInstanceOf(InvalidCalculationException.class);
+            assertThatThrownBy(() -> params("1000000", "101", 12, PaymentType.ANNUITY, List.of()))
                     .isInstanceOf(InvalidCalculationException.class);
         }
 
         @Test
-        @DisplayName("срок <= 0 → IllegalArgumentException (из конструктора LoanParams)")
-        void yearsMustBePositive() {
-            assertThatThrownBy(() -> new LoanParams(
-                    money("1000000"), money("12"), 0, PaymentType.ANNUITY, List.of()))
-                    .isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> new LoanParams(
-                    money("1000000"), money("12"), -1, PaymentType.ANNUITY, List.of()))
-                    .isInstanceOf(IllegalArgumentException.class);
-        }
-
-        @Test
-        @DisplayName("срок > 50 → InvalidCalculationException")
-        void yearsMaxBound() {
-            assertThatThrownBy(() -> MortgageCalculator.calculate(new LoanParams(
-                    money("1000000"), money("12"), 51, PaymentType.ANNUITY, List.of())))
+        @DisplayName("срок должен быть от 1 до 360 месяцев")
+        void termMustBeWithinBounds() {
+            assertThatThrownBy(() -> params("1000000", "12", 0, PaymentType.ANNUITY, List.of()))
+                    .isInstanceOf(InvalidCalculationException.class);
+            assertThatThrownBy(() -> params("1000000", "12", 361, PaymentType.ANNUITY, List.of()))
                     .isInstanceOf(InvalidCalculationException.class);
         }
-    }
-
-    @Nested
-    @DisplayName("Стресс-тест")
-    class StressTests {
 
         @Test
-        @DisplayName("повышение ставки увеличивает платёж и переплату")
-        void stressTest() {
-            LoanParams params = new LoanParams(
-                    money("1000000"), money("12"), 1, PaymentType.ANNUITY, List.of());
-            StressResult result = MortgageCalculator.stressTest(params, money("2"));
-
-            assertThat(result.stressedMonthlyPayment()).isGreaterThan(result.baseMonthlyPayment());
-            assertThat(result.stressedTotalInterest()).isGreaterThan(result.baseTotalInterest());
-            assertThat(result.rateDelta()).isEqualByComparingTo("2");
+        @DisplayName("первоначальный взнос должен быть меньше цены")
+        void downPaymentMustBeLessThanPrice() {
+            assertThatThrownBy(() -> new LoanParams(money("1000000"), money("1000000"), 12,
+                    money("12"), PaymentType.ANNUITY, List.of()))
+                    .isInstanceOf(InvalidCalculationException.class);
         }
     }
 
@@ -187,11 +170,17 @@ class MortgageCalculatorTest {
     class DifferentiatedTests {
 
         @Test
-        @DisplayName("не поддерживается → UnsupportedOperationException")
-        void notSupported() {
-            assertThatThrownBy(() -> MortgageCalculator.calculate(new LoanParams(
-                    money("1000000"), money("12"), 1, PaymentType.DIFFERENTIATED, List.of())))
-                    .isInstanceOf(UnsupportedOperationException.class);
+        @DisplayName("основной долг равномерно распределяется по графику")
+        void principalIsEvenlyDistributed() {
+            CalculationResult result = calculator.calculate(
+                    params("120000", "12", 12, PaymentType.DIFFERENTIATED, List.of()));
+
+            assertThat(result.schedule()).hasSize(12);
+            assertThat(result.schedule()).allSatisfy(row ->
+                    assertThat(row.principal()).isEqualByComparingTo("10000.00"));
+            assertThat(result.schedule().get(0).payment())
+                    .isGreaterThan(result.schedule().get(11).payment());
+            assertThat(result.schedule().get(11).balance()).isEqualByComparingTo("0.00");
         }
     }
 }

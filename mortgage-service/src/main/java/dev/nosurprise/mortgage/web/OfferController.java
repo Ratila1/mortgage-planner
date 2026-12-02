@@ -5,9 +5,6 @@ import dev.nosurprise.mortgage.service.OfferService;
 import dev.nosurprise.mortgage.web.dto.CreateOfferRequest;
 import dev.nosurprise.mortgage.web.dto.OfferResponse;
 import dev.nosurprise.mortgage.web.dto.UpdateOfferRequest;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import jakarta.validation.Valid;
@@ -20,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -50,9 +48,8 @@ public class OfferController {
 
     @GetMapping("/admin/offers")
     @PreAuthorize("hasRole('ADMIN')")
-    public Page<OfferResponse> getAllOffers(
-            @PageableDefault(size = 20) Pageable pageable) {
-        return offerService.getAllOffers(pageable).map(this::toResponse);
+    public List<OfferResponse> getAllOffers() {
+        return offerService.getAllOffers().stream().map(this::toResponse).toList();
     }
 
     @PostMapping("/admin/offers")
@@ -81,9 +78,17 @@ public class OfferController {
 
     private OfferResponse toResponse(OfferDocument doc) {
         return new OfferResponse(
-                doc.getOfferId(), doc.getBankName(), doc.getProductName(),
-                doc.getBaseRate(), doc.getMargin(), doc.getMinAmount(), doc.getMaxAmount(),
-                doc.getMinYears(), doc.getMaxYears(), doc.isActive(), doc.isSpecial()
+                doc.getOfferId(),
+                doc.getBankName(),
+                money(doc.getRate()),
+                money(doc.getMinDownPaymentPercent()),
+                doc.getMaxTermMonths(),
+                doc.isActive(),
+                doc.getUpdatedAt() != null ? doc.getUpdatedAt().toString() : null
         );
+    }
+
+    private static String money(BigDecimal value) {
+        return value == null ? "0.00" : value.toPlainString();
     }
 }

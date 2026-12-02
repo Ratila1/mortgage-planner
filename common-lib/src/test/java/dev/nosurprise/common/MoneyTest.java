@@ -18,9 +18,9 @@ class MoneyTest {
 
     @Test
     void scaleIsAlwaysTwo() {
-        assertThat(Money.round(new BigDecimal("5"))).hasScale(Money.SCALE);
-        assertThat(Money.round(new BigDecimal("0.1"))).hasScale(Money.SCALE);
-        assertThat(Money.round(new BigDecimal("123.4567"))).hasScale(Money.SCALE);
+        assertThat(Money.round(new BigDecimal("5")).scale()).isEqualTo(Money.SCALE);
+        assertThat(Money.round(new BigDecimal("0.1")).scale()).isEqualTo(Money.SCALE);
+        assertThat(Money.round(new BigDecimal("123.4567")).scale()).isEqualTo(Money.SCALE);
     }
 
     @Test

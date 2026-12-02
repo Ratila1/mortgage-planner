@@ -24,8 +24,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 /**
- * Заявка на микрозайм и сам заём после подписи (MICROLOANS.md §3.8).
- * Публичного setStatus нет: статус меняется только методами approve/reject/cancel/activate/expire/markOverdue/
+ * Заявка на микрозайм и сам заём после выдачи (MICROLOANS.md §3.8).
+ * Публичного setStatus нет: статус меняется только методами approve/reject/cancel/markOverdue/
  * markRepaid, каждый проверяет переход через {@link LoanState#canTransitionTo} и {@link LoanState#validateTransition}.
  * <p>
  * Состояние инкапсулировано в {@link LoanState}; {@link LoanStatus} используется только как идентификатор
@@ -74,9 +74,6 @@ public class LoanApplication {
     @Column(name = "decision_comment")
     private String decisionComment;
 
-    @Column(name = "offer_expires_at")
-    private Instant offerExpiresAt;
-
     /** Подпись дана при подаче: телефон был подтверждён SMS до создания заявки (V20). */
     @Column(name = "signed_at_submit", nullable = false)
     private boolean signedAtSubmit;
@@ -122,8 +119,8 @@ public class LoanApplication {
     @Column(name = "scoring_decision")
     private ScoringDecision scoringDecision;
 
-    @Column(name = "rules_version")
-    private Integer rulesVersion;
+    @Column(name = "rules_version", nullable = false)
+    private Integer rulesVersion = 0;
 
     /**
      * Только для чтения из JPA: пишет её одним условным UPDATE consumer кредитной истории (§4.9).
@@ -169,12 +166,15 @@ public class LoanApplication {
         return application;
     }
 
-    public void approve(UUID adminId, String comment, Instant now, Instant offerExpiresAt) {
-        changeTo(LoanStatus.APPROVED, adminId, now);
+    public void approve(UUID adminId, String comment, Instant now, ZoneId zone) {
+        if (!signedAtSubmit) {
+            throw new InvalidStatusTransitionException(status, LoanStatus.ACTIVE);
+        }
+        changeTo(LoanStatus.ACTIVE, adminId, now);
         this.decidedBy = adminId;
         this.decidedAt = now;
         this.decisionComment = blankToNull(comment);
-        this.offerExpiresAt = offerExpiresAt;
+        this.dueDate = LocalDate.ofInstant(now, zone).plusDays(termDays);
         this.state.onEnter(this, adminId, now);
     }
 
@@ -191,28 +191,9 @@ public class LoanApplication {
         this.state.onEnter(this, null, now);
     }
 
-    /** Подпись договора: дата возврата = дата подписи в поясе бизнеса + срок (CREDIT_POLICY.md §5.1). */
-    public void activate(Instant now, ZoneId zone) {
-        if (isOfferExpired(now)) {
-            throw new OfferExpiredException();
-        }
-        changeTo(LoanStatus.ACTIVE, null, now);
-        this.dueDate = LocalDate.ofInstant(now, zone).plusDays(termDays);
-        this.state.onEnter(this, null, now);
-    }
-
-    public void activate(Instant now) {
-        activate(now, java.time.ZoneId.of("Europe/Minsk"));
-    }
-
     /** Дата возврата прошла без погашения. Переводит только ночная задача. */
     public void markOverdue(Instant now) {
         changeTo(LoanStatus.OVERDUE, null, now);
-        this.state.onEnter(this, null, now);
-    }
-
-    public void expire(Instant now) {
-        changeTo(LoanStatus.EXPIRED, null, now);
         this.state.onEnter(this, null, now);
     }
 
@@ -276,7 +257,7 @@ public class LoanApplication {
         this.ratingClass = null;
         this.pd = null;
         this.scoringDecision = null;
-        this.rulesVersion = null;
+        this.rulesVersion = 0;
     }
 
     /**
@@ -310,10 +291,6 @@ public class LoanApplication {
      */
     public boolean isScoredForDecision() {
         return scoringStatus == ScoringStatus.COMPLETED || scoringStatus == ScoringStatus.NOT_CALCULATED;
-    }
-
-    public boolean isOfferExpired(Instant now) {
-        return offerExpiresAt != null && !now.isBefore(offerExpiresAt);
     }
 
     public void setClosedAt(Instant closedAt) {
@@ -362,10 +339,6 @@ public class LoanApplication {
 
     public String getDecisionComment() {
         return decisionComment;
-    }
-
-    public Instant getOfferExpiresAt() {
-        return offerExpiresAt;
     }
 
     public boolean isSignedAtSubmit() {

@@ -9,21 +9,17 @@ import java.util.List;
 
 /**
  * Настройки микрозаймов (app.loan.*):
- * offerTtlBusinessDays — срок подписания одобренного предложения в рабочих днях (§3.8);
- * businessZone — часовой пояс, в котором считаются рабочие дни;
+ * businessZone — часовой пояс, в котором рассчитывается дата возврата;
  * debtLoadWarningPercent — порог ПДН, выше которого админ видит предупреждение (§3.7);
  * creditHistoryReconcileDelay — сколько ждать после последнего события, прежде чем сверка сочтёт копию отставшей (§4.9);
  * overdueReminderDays — в какие дни просрочки напоминать клиенту (день 1 — само уведомление о просрочке,
  * CREDIT_POLICY.md §5.1).
  */
 @ConfigurationProperties(prefix = "app.loan")
-public record LoanProperties(int offerTtlBusinessDays, ZoneId businessZone, BigDecimal debtLoadWarningPercent,
+public record LoanProperties(ZoneId businessZone, BigDecimal debtLoadWarningPercent,
                              Duration creditHistoryReconcileDelay, List<Integer> overdueReminderDays) {
 
     public LoanProperties {
-        if (offerTtlBusinessDays <= 0) {
-            offerTtlBusinessDays = 5;
-        }
         if (businessZone == null) {
             businessZone = ZoneId.of("Europe/Minsk");
         }

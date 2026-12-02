@@ -70,7 +70,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
                                 "/actuator/health/**", "/actuator/health", "/error").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/loan-types", "/api/loans/quote").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/loan-types").permitAll()
+                        // Калькулятор микрозайма считает quote без входа: это публичный сценарий.
+                        .requestMatchers(HttpMethod.POST, "/api/loans/quote").permitAll()
                         .requestMatchers("/api/loans/**").authenticated()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().denyAll())

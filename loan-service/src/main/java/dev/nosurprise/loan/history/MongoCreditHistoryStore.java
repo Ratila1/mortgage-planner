@@ -16,7 +16,8 @@ import java.util.stream.Collectors;
 
 /**
  * Кредитная история в MongoDB (§4.9). Документ не правится по кусочкам ($set/$push), а заменяется целиком
- * с условием lastEventId < N: старое или повторное событие не откатит документ, при гонке побеждает более свежая версия.
+ * с условием lastEventId ≤ N: повторно собранный документ может отражать миграцию данных с той же версией,
+ * а старое событие не откатит документ; при гонке побеждает более свежая версия.
  */
 @Component
 public class MongoCreditHistoryStore implements CreditHistoryStore {
@@ -32,7 +33,7 @@ public class MongoCreditHistoryStore implements CreditHistoryStore {
     @Override
     public boolean replaceIfNewer(CreditHistoryDocument document) {
         Query newerThanStored = Query.query(Criteria.where("_id").is(document.id())
-                .and("lastEventId").lt(document.lastEventId()));
+                .and("lastEventId").lte(document.lastEventId()));
         UpdateResult result = mongo.replace(newerThanStored, document);
         if (result.getMatchedCount() > 0) {
             return true;

@@ -6,7 +6,6 @@ import dev.nosurprise.loan.application.ActiveApplicationExistsException;
 import dev.nosurprise.loan.application.InvalidPaidDateException;
 import dev.nosurprise.loan.application.InvalidStatusTransitionException;
 import dev.nosurprise.loan.application.LoanApplicationNotFoundException;
-import dev.nosurprise.loan.application.OfferExpiredException;
 import dev.nosurprise.loan.application.ScoringRequiredException;
 import dev.nosurprise.loan.application.SelfDecisionForbiddenException;
 import dev.nosurprise.loan.calc.LoanParamsOutOfRangeException;
@@ -22,6 +21,8 @@ import dev.nosurprise.loan.ConcurrentModificationException;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -33,6 +34,8 @@ import java.util.stream.Collectors;
 /** RFC 7807 ProblemDetail с {@code code} для всех доменных исключений loan-service. */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     private final Problems problems;
 
@@ -63,11 +66,6 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(InvalidStatusTransitionException.class)
     ProblemDetail invalidTransition(InvalidStatusTransitionException ex) {
         return problem(HttpStatus.CONFLICT, ErrorCode.INVALID_STATUS_TRANSITION, ex.getMessage());
-    }
-
-    @ExceptionHandler(OfferExpiredException.class)
-    ProblemDetail offerExpired(OfferExpiredException ex) {
-        return problem(HttpStatus.CONFLICT, ErrorCode.OFFER_EXPIRED, ex.getMessage());
     }
 
     @ExceptionHandler(ScoringRequiredException.class)
@@ -156,6 +154,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ProblemDetail unexpected(Exception ex) {
+        log.error("Unhandled loan-service request failure", ex);
         return problem(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR, "unexpected error");
     }
 

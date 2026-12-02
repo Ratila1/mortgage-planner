@@ -2,7 +2,7 @@
 
 Документ описывает текущие флоу модуля `loan`, его связи с остальной системой и план переноса в отдельный сервис. Остальные модули (`auth`, `user`, `customer`, `notification`, `offer`, `scenario`, `calc`, `pdf`) выносят другие люди — здесь они рассматриваются только как зависимости.
 
-**Отдельное решение:** генерация договоров выносится в `contract-service`. `loan` после одобрения заявки просто отправляет запрос на генерацию; PDF и GridFS живут в `contract-service`.
+**Отдельное решение:** генерация договоров выносится в `contract-service`. После одобрения уже подписанной при подаче заявки заём немедленно становится `ACTIVE`; PDF формируется асинхронно.
 
 ## 1. Что входит в `loan` сейчас
 
@@ -10,14 +10,13 @@
 
 | Подмодуль | Ответственность |
 |---|---|
-| `application` | Заявки: статусы, подача, отзыв, решение админа, «Погашен», журнал событий, снимок заявителя |
+| `application` | Заявки: статусы, подача, отзыв, решение админа с немедленной выдачей, «Погашен», журнал событий, снимок заявителя |
 | `type` | Типы займов, калькулятор займа (`quote`), `purpose_score` для скоринга |
-| `calc` | `LoanQuoteCalculator`, `DebtLoad`, `BusinessDays` — чистая расчётная логика |
-| `signing` | Подпись договора OTP-кодом, перевод в `ACTIVE`. Работает с `documentId` и `sha256`, полученными от `contract-service` |
+| `calc` | `LoanQuoteCalculator`, `DebtLoad` — чистая расчётная логика |
 | **contract-service** (новый) | PDF-договор (OpenPDF), GridFS, событие `loan.contract.ready`. Выносится из `loan/contract` |
 | `history` | Кредитная история в Mongo (`credit_history`), сборка, синхронизация, запросы |
 | `scoring` | Запрос скоринга, приём результата, автоотказ |
-| `jobs` | `OfferExpiryJob`, `LoanOverdueJob`, `KycRetentionJob`, `CreditHistoryReconcileJob` |
+| `jobs` | `LoanOverdueJob`, `KycRetentionJob`, `CreditHistoryReconcileJob` |
 | `web`, `web/admin`, `web/dto` | REST API клиента и админки |
 
 ### Владеемые данные (PostgreSQL)
@@ -93,13 +92,14 @@ Outbox события публикуются в одной транзакции 
 
 ### 4.3 Решение админа
 `approve` / `reject` / `markRepaid` / `requestScoring` с `@Version` (защита от гонки):
-- `approve` → `offer_expires_at = now + 5 рабочих дней`, outbox `loan.application.approved`;
+- `approve` → сразу `ACTIVE`, `due_date = дата выдачи + term_days`, outbox `loan.application.approved`;
 - `reject` → outbox `loan.application.rejected`;
 - `markRepaid` → outbox `loan.application.repaid`, дни просрочки = `max(0, paid_at − due_date)`.
 
 ### 4.4 Договор и подпись
-После `approve` loan отправляет запрос в `contract-service` (`POST /contract/internal/v1/generate` через outbox-relay). `contract-service` генерирует PDF → GridFS → публикует `loan.contract.ready` с `documentId` и `sha256`. loan сохраняет метаданные в `loan_documents`; `notification.loan.q` получает `loan.contract.ready` и отправляет ссылку на договор.
-Подпись: OTP на телефон (код привязан к `sha256` договора и телефону) → `ACTIVE`, `due_date = дата подписи + term_days`, outbox `loan.application.signed`. Если договор изменился после отправки кода — код недействителен.
+Клиент подтверждает телефон и подписывает заявку кодом из SMS при подаче. После `approve` заём сразу становится `ACTIVE`,
+а loan асинхронно формирует PDF договора из неизменяемого снимка заявки. `loan.contract.ready` сообщает, что документ уже
+доступен для скачивания; ожидание PDF не задерживает выдачу займа.
 
 ### 4.5 Просрочка
 `LoanOverdueJob`: `ACTIVE` с `due_date < сегодня` → `OVERDUE`, `loan_events`, outbox `loan.application.overdue` + `loan.history.changed`. Напоминания на 3 и 7 день тем же routing key (`status = OVERDUE_REMINDER`).
@@ -121,12 +121,12 @@ Outbox события публикуются в одной транзакции 
 ### Фаза A — подготовка контрактов (без изменения поведения)
 
 1. **Описать API `loan-service`:**
-   - клиентские: подача, отзыв, история, карточка, документы, подпись, `GET /api/loans/types`, `GET /api/loans/types/{id}/quote`;
+   - клиентские: подача, отзыв, история, карточка, документы, `GET /api/loans/types`, `GET /api/loans/types/{id}/quote`;
    - админские: список, карточка, approve/reject/repaid, повторный скоринг, KYC-фото, кредитная история.
 2. **Заменить прямой вызов `notification → loan`:**
    - либо включить `LoanNotificationView` (userId, status, decisionComment, contractDocumentId) в событие `LoanApplicationEvent`;
    - либо сделать HTTP-запрос `notification → loan-service` (менее надёжно). Рекомендуется первое.
-3. **Вынести в общую библиотеку (jar):** `common.Money`, `common.outbox` (или заменить на локальный outbox в loan-service), `common.otp`, `common.sms`, `BusinessDays`, `LoanQuoteCalculator`.
+3. **Вынести в общую библиотеку (jar):** `common.Money`, `common.outbox` (или заменить на локальный outbox в loan-service), `common.otp`, `common.sms`, `LoanQuoteCalculator`.
 4. **Зафиксировать контракт с `contract-service`:**
    - запрос: `POST /contract/internal/v1/generate` `{applicationId, userId, eventId}`;
    - ответ/событие: `loan.contract.ready` `{applicationId, userId, documentId, sha256}`;
@@ -145,7 +145,7 @@ Outbox события публикуются в одной транзакции 
 
 1. Новый Gradle-проект `loan-service/` по образцу `credit-policy/` (Spring Boot 4.0.9, Java 25, Flyway, RabbitMQ).
 2. Своя БД `nosurprise_loan`; перенести таблицы и миграции: `V10–V18` в части loan + `V15`, `V16` (VIEW для бюро), `V17`, `V18`, `outbox_events`, `processed_events`.
-3. Перенести код подмодулей `application`, `type`, `calc`, `signing`, `history`, `scoring`, `jobs`, `web`. `contract` уже в `contract-service`.
+3. Перенести код подмодулей `application`, `type`, `calc`, `history`, `scoring`, `jobs`, `web`. `contract` уже в `contract-service`.
 4. Поднять Rabbit-топологию (`RabbitLoanConfig`) в loan-service; убрать её из монолита (кроме `notification.loan.q`, которая остаётся за notification; `loan.contract.q` удаляется).
 5. Настроить nginx: `location /api/loans/ → loan-service:8095`, `location /api/admin/loans/ → loan-service:8095`, `location /loan/` при необходимости.
 6. Общий `JWT_SECRET` с монолитом (роль ADMIN для админских путей), как уже сделано для credit-policy и blacklist-service.
@@ -175,10 +175,10 @@ Outbox события публикуются в одной транзакции 
 
 1. `gradlew test` + `gradlew integrationTest` — зелёные до начала.
 2. End-to-end сценарий на стенде:
-   - подача → скоринг (credit-policy + blacklist) → решение → PDF → подпись → просрочка → бюро → уведомления.
+   - подача и подпись заявки → скоринг (credit-policy + blacklist) → решение/выдача → PDF → просрочка → бюро → уведомления.
 3. Проверить идемпотентность: повтор доставки `loan.scoring.completed`, `loan.history.changed`, `notification.loan.q`; повтор `POST /contract/internal/v1/generate` не создаёт второй договор.
 4. Проверить DLQ: сбой consumer → 3 попытки → DLQ; `CreditHistoryReconcileJob` догоняет историю.
-5. Проверить подпись: код привязан к `sha256` договора; после перегенерации договора старый код отвергается.
+5. Проверить новый порядок: телефон подтверждён и заявка подписана при подаче; админское одобрение сразу создаёт `ACTIVE` и `due_date`, генерация PDF не блокирует выдачу.
 6. Проверить гонки: два админа (`@Version`), «админ гасит — job переводит в OVERDUE», параллельная подача (уникальный индекс).
 7. Проверить `approve` без скоринга → `409 SCORING_REQUIRED`.
 
@@ -190,8 +190,8 @@ Outbox события публикуются в одной транзакции 
 - **События:** `LoanApplicationEvent` сейчас не содержит данных для уведомления; нужно расширить контракт до выноса.
 - **Аутентификация:** общий HS256-секрет — промежуточное решение; в проде — JWKS/OIDC.
 - **Двойная запись:** недопустима. Один источник правды — loan-service, остальные читают через API/события.
-- **Договор:** GridFS уходит в contract-service; loan хранит только `documentId` + `sha256`. Нужно обеспечить, чтобы ссылка на скачивание (`/api/loans/applications/{id}/documents/{documentId}`) проксировалась в contract-service, а подпись проверяла актуальный `sha256`.
-- **Идемпотентность генерации:** повторный запрос после сбоя не должен перезаписывать уже выданный договор (иначе сорвётся подпись из-за смены `sha256`).
+- **Договор:** GridFS уходит в contract-service; loan хранит только `documentId` + `sha256`. Нужно обеспечить, чтобы ссылка на скачивание (`/api/loans/applications/{id}/documents/{documentId}`) проксировалась в contract-service.
+- **Идемпотентность генерации:** повторный запрос после сбоя не должен перезаписывать уже выданный договор или изменять его хэш.
 
 ## 8. Блокеры выноса (сводка)
 

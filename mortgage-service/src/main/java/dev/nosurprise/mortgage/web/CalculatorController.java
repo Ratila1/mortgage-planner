@@ -1,12 +1,13 @@
 package dev.nosurprise.mortgage.web;
 
-import dev.nosurprise.mortgage.calculator.StressResult;
+import dev.nosurprise.mortgage.calculator.StressRow;
 import dev.nosurprise.mortgage.domain.CalculationDocument;
+import dev.nosurprise.mortgage.domain.ScheduleRowDocument;
 import dev.nosurprise.mortgage.repository.CalculationRepository;
 import dev.nosurprise.mortgage.service.CalculationService;
 import dev.nosurprise.mortgage.web.dto.CalcRequest;
 import dev.nosurprise.mortgage.web.dto.CalcResponse;
-import dev.nosurprise.mortgage.web.dto.LoanSummaryResponse;
+import dev.nosurprise.mortgage.web.dto.SavingsResponse;
 import dev.nosurprise.mortgage.web.dto.ScheduleRowResponse;
 import dev.nosurprise.mortgage.web.dto.StressRequest;
 import dev.nosurprise.mortgage.web.dto.StressResponse;
@@ -14,7 +15,6 @@ import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,15 +24,17 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 /**
- * REST API расчётов ипотеки (§Этап C).
+ * REST API расчётов ипотеки (§5).
  * Контекст /mortgage → полные пути:
- *   POST /mortgage/api/calc — создать расчёт
- *   GET /mortgage/api/calc/{calcId} — получить расчёт
- *   POST /mortgage/api/calc/{calcId}/stress — стресс-тест
- *   GET /mortgage/api/calc — список расчётов пользователя
+ *   POST /mortgage/api/calc — создать расчёт (публично)
+ *   GET  /mortgage/api/calc/{calcId} — получить расчёт (публично)
+ *   POST /mortgage/api/calc/stress — стресс-тест (публично)
+ *   GET  /mortgage/api/calc — список расчётов пользователя
  */
 @RestController
 @RequestMapping("/api/calc")
@@ -47,62 +49,92 @@ public class CalculatorController {
     }
 
     @PostMapping
-    public ResponseEntity<CalcResponse> calculate(
+    public CalcResponse calculate(
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody CalcRequest request) {
-        String userId = jwt.getSubject();
-        CalculationDocument doc = calculationService.create(userId, request);
-        return ResponseEntity.ok(toResponse(doc));
+        return toResponse(calculationService.create(userId(jwt), request));
     }
 
     @GetMapping("/{calcId}")
-    public ResponseEntity<CalcResponse> getCalculation(
+    public CalcResponse getCalculation(
             @PathVariable String calcId,
             @AuthenticationPrincipal Jwt jwt) {
-        String userId = jwt.getSubject();
-        CalculationDocument doc = calculationService.getById(calcId, userId);
-        return ResponseEntity.ok(toResponse(doc));
+        return toResponse(calculationService.getById(calcId, userId(jwt)));
     }
 
+    @PostMapping("/stress")
+    public List<StressResponse> stress(@Valid @RequestBody StressRequest request) {
+        return calculationService.stress(request).stream()
+                .map(CalculatorController::toStressResponse)
+                .toList();
+    }
+
+    /** Старый endpoint стресс-теста по сохранённому расчёту. */
     @PostMapping("/{calcId}/stress")
-    public ResponseEntity<StressResponse> stressForCalc(
+    public StressResponse stressForCalc(
             @PathVariable String calcId,
             @AuthenticationPrincipal Jwt jwt,
-            @Valid @RequestBody StressRequest request) {
-        String userId = jwt.getSubject();
-        StressResult result = calculationService.stress(userId, calcId, request);
-        return ResponseEntity.ok(new StressResponse(
-                result.baseMonthlyPayment(), result.stressedMonthlyPayment(),
-                result.baseTotalInterest(), result.stressedTotalInterest(),
-                result.baseTotalPayment(), result.stressedTotalPayment(),
-                result.rateDelta()
-        ));
+            @RequestBody Map<String, BigDecimal> body) {
+        BigDecimal delta = body.getOrDefault("rateDelta", body.get("delta"));
+        if (delta == null) {
+            throw new dev.nosurprise.mortgage.calculator.InvalidCalculationException("rateDelta is required");
+        }
+        return toStressResponse(calculationService.stress(userId(jwt), calcId, delta));
     }
 
     @GetMapping
     public Page<CalcResponse> listCalculations(
             @AuthenticationPrincipal Jwt jwt,
             @PageableDefault(size = 20) Pageable pageable) {
-        String userId = jwt.getSubject();
-        return calculationRepository.findByUserId(userId, pageable)
-                .map(this::toResponse);
+        String userId = userId(jwt);
+        if (userId == null) {
+            return Page.empty(pageable);
+        }
+        return calculationRepository.findByUserId(userId, pageable).map(this::toResponse);
+    }
+
+    private static String userId(Jwt jwt) {
+        return jwt == null ? null : jwt.getSubject();
     }
 
     private CalcResponse toResponse(CalculationDocument doc) {
-        List<ScheduleRowResponse> schedule = doc.getSchedule().stream()
-                .map(r -> new ScheduleRowResponse(
-                        r.getMonth(), r.getPayment(), r.getPrincipal(), r.getInterest(),
-                        r.getEarlyRepayment(), r.getRemainingBalance()))
-                .toList();
+        List<ScheduleRowResponse> schedule = doc.getSchedule() == null ? List.of()
+                : doc.getSchedule().stream()
+                        .map(CalculatorController::toScheduleRow)
+                        .toList();
 
+        SavingsResponse savings = doc.getSavingsOverpaymentSaved() == null ? null
+                : new SavingsResponse(doc.getSavingsOverpaymentSaved().toPlainString(),
+                        doc.getSavingsMonthsSaved() == null ? 0 : doc.getSavingsMonthsSaved());
+
+        int termMonths = doc.getActualTermMonths() > 0 ? doc.getActualTermMonths() : schedule.size();
         return new CalcResponse(
                 doc.getCalcId(),
-                doc.getMonthlyPayment(), doc.getTotalPayment(), doc.getTotalInterest(),
-                doc.getTotalPrincipal(), doc.getTotalEarlyRepayment(),
-                schedule,
-                new LoanSummaryResponse(
-                        doc.getAmount(), doc.getAnnualRate(), doc.getYears(), doc.getPaymentType()
-                )
-        );
+                money(doc.getAmount()),
+                money(doc.getMonthlyPayment()),
+                money(doc.getTotalInterest()),
+                money(doc.getTotalPayment()),
+                termMonths,
+                savings,
+                schedule);
+    }
+
+    private static ScheduleRowResponse toScheduleRow(ScheduleRowDocument r) {
+        return new ScheduleRowResponse(
+                r.getMonth(),
+                money(r.getPayment()),
+                money(r.getPrincipal()),
+                money(r.getInterest()),
+                money(r.getEarlyRepayment()),
+                money(r.getRemainingBalance()));
+    }
+
+    private static StressResponse toStressResponse(StressRow row) {
+        return new StressResponse(row.delta(), row.monthlyPayment().toPlainString(),
+                row.overpayment().toPlainString());
+    }
+
+    private static String money(BigDecimal value) {
+        return value == null ? "0.00" : value.toPlainString();
     }
 }

@@ -1,9 +1,9 @@
 package dev.nosurprise.mortgage.calculator;
 
 /**
- * Режим досрочного погашения: разовое или регулярное.
+ * Режим досрочного погашения: уменьшение срока или уменьшение платежа.
  */
 public enum EarlyRepaymentMode {
-    ONE_TIME,
-    RECURRING
+    REDUCE_TERM,
+    REDUCE_PAYMENT
 }

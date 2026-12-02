@@ -19,6 +19,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -86,6 +87,7 @@ public class PdfDocumentService {
                 eventId,
                 ownerType,
                 ownerId,
+                dataRef,
                 template,
                 fileName,
                 fileId.toHexString(),
@@ -114,6 +116,18 @@ public class PdfDocumentService {
     public PdfDocument findByEventId(String eventId) {
         return repository.findByEventId(eventId)
                 .orElseThrow(() -> new PdfNotFoundException("pdf not found by eventId: " + eventId));
+    }
+
+    public Optional<PdfDocument> findLatestByOwnerAndDataRef(
+            String ownerType, String ownerId, String dataRef) {
+        Optional<PdfDocument> document =
+                repository.findFirstByOwnerTypeAndOwnerIdAndDataRefOrderByCreatedAtDesc(
+                        ownerType, ownerId, dataRef);
+        if (document.isPresent() || !"scenario".equals(ownerType)) {
+            return document;
+        }
+        return repository.findFirstByOwnerTypeAndOwnerIdAndFileNameOrderByCreatedAtDesc(
+                ownerType, ownerId, "scenario-" + dataRef + ".pdf");
     }
 
     public Page<PdfDocument> findByOwner(String ownerType, String ownerId, Pageable pageable) {

@@ -62,7 +62,6 @@ public interface LoanState {
     static LoanState of(LoanStatus status) {
         return switch (status) {
             case SUBMITTED -> SubmittedState.INSTANCE;
-            case APPROVED -> ApprovedState.INSTANCE;
             case ACTIVE -> ActiveState.INSTANCE;
             case OVERDUE -> OverdueState.INSTANCE;
             case REJECTED -> RejectedState.INSTANCE;

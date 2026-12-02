@@ -57,9 +57,12 @@ class PdfFlowIntegrationTest {
     void exportCreatesPdfAndIsIdempotent() {
         UUID eventId = UUID.randomUUID();
         UUID ownerId = UUID.randomUUID();
+        UUID scenarioId = UUID.randomUUID();
+        UUID calcId = UUID.randomUUID();
         ExportPdfRequested event = new ExportPdfRequested(
                 eventId, Instant.now(), ExportPdfRequested.SCHEMA_VERSION,
-                ownerId, "scenario", "mortgage-scenario", "calc-123", "document.pdf");
+                ownerId, "scenario", "mortgage-scenario", scenarioId.toString(), "document.pdf",
+                scenarioId, calcId);
 
         rabbitTemplate.convertAndSend(RabbitConfig.EVENTS_EXCHANGE,
                 RabbitConfig.EXPORT_PDF_REQUESTED_RK, event);
@@ -70,6 +73,7 @@ class PdfFlowIntegrationTest {
                     PdfDocument doc = repository.findByEventId(eventId.toString()).orElseThrow();
                     assertThat(doc.ownerType()).isEqualTo("scenario");
                     assertThat(doc.ownerId()).isEqualTo(ownerId.toString());
+                    assertThat(doc.dataRef()).isEqualTo(scenarioId.toString());
                     assertThat(doc.gridfsFileId()).isNotNull();
                     assertThat(doc.sizeBytes()).isGreaterThan(0);
                 });
