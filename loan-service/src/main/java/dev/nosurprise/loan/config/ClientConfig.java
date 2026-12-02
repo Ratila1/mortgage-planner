@@ -9,6 +9,7 @@ import dev.nosurprise.loan.client.SmsClientImpl;
 import dev.nosurprise.loan.client.UserClient;
 import dev.nosurprise.loan.client.UserClientImpl;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.client.RestClient;
@@ -22,14 +23,19 @@ public class ClientConfig {
     }
 
     @Bean
+    InternalServiceTokenProvider internalServiceTokenProvider(@Value("${app.service.token:}") String token) {
+        return new InternalServiceTokenProvider(token);
+    }
+
+    @Bean
     CustomerClient customerClient(RestClient.Builder builder, ClientProperties properties,
-                                  ServiceTokenProvider tokenProvider) {
+                                  InternalServiceTokenProvider tokenProvider) {
         return new CustomerClientImpl(builder, properties.user(), tokenProvider);
     }
 
     @Bean
     KycClient kycClient(RestClient.Builder builder, ClientProperties properties,
-                        ServiceTokenProvider tokenProvider) {
+                        InternalServiceTokenProvider tokenProvider) {
         return new KycClientImpl(builder, properties.user(), properties.kycRetention(), tokenProvider);
     }
 
@@ -41,7 +47,7 @@ public class ClientConfig {
 
     @Bean
     UserClient userClient(RestClient.Builder builder, ClientProperties properties,
-                          ServiceTokenProvider tokenProvider) {
+                          InternalServiceTokenProvider tokenProvider) {
         return new UserClientImpl(builder, properties.user(), tokenProvider);
     }
 

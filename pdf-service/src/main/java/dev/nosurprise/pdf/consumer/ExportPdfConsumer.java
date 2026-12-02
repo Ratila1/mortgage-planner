@@ -2,6 +2,8 @@ package dev.nosurprise.pdf.consumer;
 
 import dev.nosurprise.common.event.ExportPdfRequested;
 import dev.nosurprise.common.event.PdfReady;
+import dev.nosurprise.pdf.client.ScenarioExportClient;
+import dev.nosurprise.pdf.client.ScenarioExportData;
 import dev.nosurprise.pdf.config.RabbitConfig;
 import dev.nosurprise.pdf.generator.PdfGenerator;
 import dev.nosurprise.pdf.publisher.PdfReadyPublisher;
@@ -11,7 +13,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -32,28 +33,30 @@ public class ExportPdfConsumer {
     private final PdfDocumentService documentService;
     private final PdfGenerator pdfGenerator;
     private final PdfReadyPublisher pdfReadyPublisher;
+    private final ScenarioExportClient scenarioExportClient;
 
     public ExportPdfConsumer(PdfDocumentService documentService,
                              PdfGenerator pdfGenerator,
-                             PdfReadyPublisher pdfReadyPublisher) {
+                             PdfReadyPublisher pdfReadyPublisher,
+                             ScenarioExportClient scenarioExportClient) {
         this.documentService = documentService;
         this.pdfGenerator = pdfGenerator;
         this.pdfReadyPublisher = pdfReadyPublisher;
+        this.scenarioExportClient = scenarioExportClient;
     }
 
     @RabbitListener(queues = RabbitConfig.EXPORT_PDF_Q)
     public void on(ExportPdfRequested event) {
         validate(event);
 
-        // Идемпотентность: если метаданные уже есть — не генерируем PDF повторно,
-        // но гарантируем публикацию pdf.ready (могла потеряться при сбое).
         dev.nosurprise.pdf.domain.PdfDocument saved;
         if (documentService.existsByEventId(event.eventId().toString())) {
             log.info("pdf export event {} already processed, re-publishing pdf.ready", event.eventId());
             saved = documentService.findByEventId(event.eventId().toString());
         } else {
             try {
-                byte[] pdf = pdfGenerator.generate(event, List.of());
+                ScenarioExportData exportData = scenarioExportClient.fetchExportData(event.scenarioId(), event.ownerId());
+                byte[] pdf = pdfGenerator.generate(event, exportData);
                 String fileName = event.fileName();
                 saved = documentService.save(
                         event.eventId().toString(),
@@ -82,7 +85,10 @@ public class ExportPdfConsumer {
                 fileName,
                 saved.sizeBytes(),
                 saved.sha256(),
-                saved.contentType()));
+                saved.contentType(),
+                event.scenarioId(),
+                event.calcId()
+        ));
     }
 
     private void validate(ExportPdfRequested event) {

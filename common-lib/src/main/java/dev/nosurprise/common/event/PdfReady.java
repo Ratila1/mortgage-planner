@@ -18,7 +18,9 @@ public record PdfReady(
         String fileName,
         long sizeBytes,
         String sha256,
-        String contentType
+        String contentType,
+        UUID scenarioId,
+        UUID calcId
 ) implements DomainEvent {
 
     public PdfReady {

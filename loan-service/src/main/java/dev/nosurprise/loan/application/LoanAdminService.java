@@ -10,7 +10,6 @@ import dev.nosurprise.loan.client.SmsClient;
 import dev.nosurprise.loan.client.UserClient;
 import dev.nosurprise.loan.ConcurrentModificationException;
 import dev.nosurprise.loan.LoanProperties;
-import dev.nosurprise.loan.calc.BusinessDays;
 import dev.nosurprise.loan.scoring.ScoringRequester;
 import dev.nosurprise.loan.type.LoanTypeService;
 import org.springframework.data.domain.Page;
@@ -80,9 +79,7 @@ public class LoanAdminService {
             throw new ScoringRequiredException();
         }
         Instant now = clock.instant();
-        // Срок подписания — 5 рабочих дней в поясе бизнеса (§3.8).
-        Instant expiresAt = BusinessDays.plus(now, properties.offerTtlBusinessDays(), properties.businessZone());
-        application.approve(adminId, blankToNull(comment), now, expiresAt);
+        application.approve(adminId, blankToNull(comment), now, properties.businessZone());
         return save(application, LoanStatus.SUBMITTED, adminId, LoanRoutingKeys.APPROVED, now);
     }
 

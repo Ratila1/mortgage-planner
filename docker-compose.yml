@@ -169,6 +169,7 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       JWT_SECRET: ${JWT_SECRET:?}
       SMS_VERIFY_PROVIDER: ${SMS_VERIFY_PROVIDER:-sim}
+      SMS_SIMULATED_SUCCESS_RATE: "1.0"
       VONAGE_API_KEY: ${VONAGE_API_KEY:-}
       VONAGE_API_SECRET: ${VONAGE_API_SECRET:-}
       VONAGE_FROM: ${VONAGE_FROM:-}
@@ -183,6 +184,7 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?}
       USER_SERVICE_URL: http://user-service:8082
+      APP_USER_SERVICE_BASE_URL: http://user-service:8082
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
       TELEGRAM_POLLING_ENABLED: ${TELEGRAM_POLLING_ENABLED:-false}
@@ -285,9 +287,8 @@ services:
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
       APP_JWT_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
       APP_JWT_AUDIENCE: ${JWT_AUDIENCE:-nosurprise-api}
-      CLIENTS_USER: http://user-service:8082
-      CLIENTS_KYC: http://user-service:8082
-      CLIENTS_SMS: http://sms-verification-service:8091
+      USER_SERVICE_URL: http://user-service:8082
+      SMS_CLIENT_BASE_URL: http://sms-verification-service:8091
       KYC_RETENTION: 7d
     expose: ["8096"]
     healthcheck:
@@ -344,6 +345,7 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       AUTH_JWKS_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
       AUTH_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
+      AUTH_AUDIENCE: ${JWT_AUDIENCE:-nosurprise-api}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
       PDF_SERVICE_TOKEN: ${SERVICE_TOKEN:?}
       SERVER_PORT: 8094
@@ -364,10 +366,12 @@ services:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
+      user-service: { condition: service_healthy }
     environment:
       NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/nosurprise_notifications
       NOTIFICATION_DB_USER: ${POSTGRES_USER:-nosurprise}
       NOTIFICATION_DB_PASSWORD: ${POSTGRES_PASSWORD:?}
+      USER_SERVICE_URL: http://user-service:8082
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
@@ -377,8 +381,12 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?}
       AUTH_JWKS_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
       AUTH_ISSUER: ${JWT_ISSUER:-nosurprise-auth}
+      AUTH_AUDIENCE: ${JWT_AUDIENCE:-nosurprise-api}
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://auth-service:8081/api/auth/.well-known/jwks.json
       NOTIFICATION_SERVICE_TOKEN: ${SERVICE_TOKEN:?}
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+      MAIL_USER: no-reply@nosurprise.local
       SERVER_PORT: 8093
     expose: ["8093"]
     healthcheck:
@@ -407,6 +415,9 @@ services:
       api-gateway: { condition: service_healthy }
       auth-service: { condition: service_healthy }
       user-service: { condition: service_healthy }
+      loan-service: { condition: service_healthy }
+      mortgage-service: { condition: service_healthy }
+      notification-service: { condition: service_healthy }
       sms-verification-service: { condition: service_healthy }
     environment:
       METRICS_USER: ${METRICS_USER:-prometheus}

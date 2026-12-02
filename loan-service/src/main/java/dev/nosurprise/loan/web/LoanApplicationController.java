@@ -1,14 +1,12 @@
 package dev.nosurprise.loan.web;
 
 import dev.nosurprise.common.Paging;
-import dev.nosurprise.loan.client.CodeRequest;
 import dev.nosurprise.loan.LoanProperties;
 import dev.nosurprise.loan.application.LoanApplication;
 import dev.nosurprise.loan.application.LoanApplicationService;
 import dev.nosurprise.loan.contract.ContractService;
 import dev.nosurprise.loan.contract.DocumentNotFoundException;
 import dev.nosurprise.loan.contract.LoanDocument;
-import dev.nosurprise.loan.signing.SigningService;
 import dev.nosurprise.loan.type.LoanType;
 import dev.nosurprise.loan.type.LoanTypeService;
 import dev.nosurprise.loan.web.dto.ApplicationResponse;
@@ -16,7 +14,6 @@ import dev.nosurprise.loan.web.dto.DocumentResponse;
 import dev.nosurprise.loan.web.dto.PageResponse;
 import dev.nosurprise.loan.web.dto.SubmitApplicationRequest;
 import io.micrometer.core.annotation.Timed;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
@@ -48,17 +45,15 @@ public class LoanApplicationController {
 
     private final LoanApplicationService applications;
     private final LoanTypeService loanTypes;
-    private final SigningService signing;
     private final ContractService contracts;
     private final LoanProperties properties;
     private final Clock clock;
 
     public LoanApplicationController(LoanApplicationService applications, LoanTypeService loanTypes,
-                                     SigningService signing, ContractService contracts, LoanProperties properties,
+                                     ContractService contracts, LoanProperties properties,
                                      Clock clock) {
         this.applications = applications;
         this.loanTypes = loanTypes;
-        this.signing = signing;
         this.contracts = contracts;
         this.properties = properties;
         this.clock = clock;
@@ -78,7 +73,10 @@ public class LoanApplicationController {
                                            @RequestParam(defaultValue = "20") int size) {
         Page<LoanApplication> result = applications.listOwned(userId(jwt), Paging.page(page), Paging.size(size));
         Map<UUID, LoanType> types = loanTypes.getAll(result.map(LoanApplication::getLoanTypeId).toSet());
-        return PageResponse.of(result, a -> ApplicationResponse.from(a, typeName(types, a), List.of(), today()));
+        Map<UUID, List<LoanDocument>> documents = applications.documentsFor(
+                result.map(LoanApplication::getId).toList());
+        return PageResponse.of(result, a -> ApplicationResponse.from(a, typeName(types, a),
+                documents.getOrDefault(a.getId(), List.of()).stream().map(DocumentResponse::from).toList(), today()));
     }
 
     @GetMapping("/{id}")
@@ -91,6 +89,21 @@ public class LoanApplicationController {
         return card(applications.cancel(userId(jwt), id));
     }
 
+    @PostMapping("/{id}/documents/contract/request")
+    ResponseEntity<Void> requestContract(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        applications.requestContract(userId(jwt), id);
+        return ResponseEntity.accepted().build();
+    }
+
+    @GetMapping("/{id}/documents/contract")
+    ResponseEntity<Resource> contract(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        applications.getOwned(userId(jwt), id);
+        LoanDocument document = applications.documentsOf(id).stream()
+                .filter(d -> LoanDocument.TYPE_CONTRACT.equals(d.getType())).findFirst()
+                .orElseThrow(() -> new DocumentNotFoundException("contract not found"));
+        return contractResponse(id, document);
+    }
+
     @GetMapping("/{id}/documents/{documentId}")
     ResponseEntity<Resource> document(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
                                       @PathVariable UUID documentId) {
@@ -99,24 +112,14 @@ public class LoanApplicationController {
         LoanDocument document = applications.documentsOf(id).stream()
                 .filter(d -> d.getId().equals(documentId)).findFirst()
                 .orElseThrow(() -> new DocumentNotFoundException("document not found"));
+        return contractResponse(id, document);
+    }
+
+    private ResponseEntity<Resource> contractResponse(UUID id, LoanDocument document) {
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"contract-" + id + ".pdf\"")
                 .body(contracts.load(document));
-    }
-
-    @PostMapping("/{id}/signature")
-    ResponseEntity<Map<String, UUID>> requestSignatureCode(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        UUID verificationId = signing.requestCode(userId(jwt), id);
-        return ResponseEntity.accepted().body(Map.of("verificationId", verificationId));
-    }
-
-    @PostMapping("/{id}/signature/confirm")
-    ApplicationResponse confirmSignature(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
-                                         @Valid @RequestBody CodeRequest request, HttpServletRequest http) {
-        LoanApplication signed = signing.confirm(userId(jwt), id, request.code(), http.getRemoteAddr(),
-                http.getHeader(HttpHeaders.USER_AGENT));
-        return card(signed);
     }
 
     private ApplicationResponse card(LoanApplication application) {

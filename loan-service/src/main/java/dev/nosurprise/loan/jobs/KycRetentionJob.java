@@ -4,6 +4,7 @@ import dev.nosurprise.loan.application.LoanApplicationRepository;
 import dev.nosurprise.loan.client.KycClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,8 +31,8 @@ public class KycRetentionJob {
     private final Duration retention;
     private final Clock clock;
 
-    public KycRetentionJob(LoanApplicationRepository applications, KycClient kyc, Duration retention,
-                           Clock clock) {
+    public KycRetentionJob(LoanApplicationRepository applications, KycClient kyc,
+                           @Value("${app.kyc.retention:7d}") Duration retention, Clock clock) {
         this.applications = applications;
         this.kyc = kyc;
         this.retention = retention;

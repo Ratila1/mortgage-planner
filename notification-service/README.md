@@ -45,17 +45,16 @@ PostgreSQL для хранения, Redis для идемпотентности,
 | Routing key | Очередь | DTO (common-lib) | Описание |
 |---|---|---|---|
 | `mail.requested` | `mail.requested.q` | `MailRequested` | Отправить email |
-| `scenario.recalculated` | `scenario.recalculated.q` | `ScenarioRecalculated` | Пересчёт сценария → уведомление + email |
-| `offer.rate.changed` | `offer.rate.changed.q` | `OfferRateChanged` | Изменение ставки оффера → уведомление |
-| `pdf.ready` | `pdf.ready.q` | `PdfReady` | PDF готов → email пользователю |
-| `loan.status.changed` | `loan.status.changed.q` | `LoanStatusChanged` | Статус заявки (будущее) |
+| `scenario.recalculated` | `scenario.recalculated.q` | `ScenarioRecalculated` | Пересчёт сценария → уведомление в ленте + email |
+| `pdf.ready` | `pdf.ready.q` | `PdfReady` | PDF готов → уведомление в ленте + email |
+| `loan.application.approved`, `loan.application.rejected`, `loan.application.signed`, `loan.application.expired`, `loan.application.repaid`, `loan.application.overdue` | `notification.loan.q` | Loan application event | Статус микрозайма → уведомление в ленте |
 
 ### Исходящие
 | Routing key | DTO | Описание |
 |---|---|---|
 | `mail.requested` | `MailRequested` | Публикуется другими сервисами для отправки писем |
 
-**Идемпотентность:** Redis ключи `mail:requested:{eventId}`, `scenario:recalculated:{eventId}`, `offer:rate:changed:{eventId}` с TTL 7 дней.
+**Идемпотентность:** Redis ключи `mail:requested:{eventId}`, `scenario:recalculated:{eventId}`, `pdf:ready:{eventId}`, `loan:notification:{eventId}` с TTL 7 дней.
 
 ## REST API
 

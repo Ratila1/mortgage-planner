@@ -181,21 +181,6 @@ export function resetMockState() {
 }
 
 /** Test helper: emulate an application submitted before the SMS-at-submit flow (manual signing). */
-export function markLegacyApplication(id: string) {
-  const app = state.microloanApplications.find((a) => a.id === id);
-  if (!app) throw new Error(`Application ${id} not found`);
-  app.signedAtSubmit = false;
-  saveMicroloan();
-}
-
-/** Test helper: simulate a signed application whose auto-activation has not happened yet. */
-export function setApplicationStatus(id: string, status: MicroloanApplicationStatus) {
-  const app = state.microloanApplications.find((a) => a.id === id);
-  if (!app) throw new Error(`Application ${id} not found`);
-  app.status = status;
-  saveMicroloan();
-}
-
 // Адрес, на который была «отправлена» демо-ссылка (подтверждение / вход по ссылке).
 let pendingVerificationEmail: string | null = null;
 let lastLoginLinkEmail: string | null = null;
@@ -250,7 +235,7 @@ function quote(type: MicroloanType, amount: number, termDays: number): Microloan
   };
 }
 
-const ACTIVE_STATUSES: MicroloanApplicationStatus[] = ['SUBMITTED', 'APPROVED', 'ACTIVE'];
+const ACTIVE_STATUSES: MicroloanApplicationStatus[] = ['SUBMITTED', 'ACTIVE', 'OVERDUE'];
 
 function strip(a: MockApplication): MicroloanApplication {
   const { userId: _userId, fullName: _fullName, ...rest } = a;
@@ -629,7 +614,6 @@ export const mockApi: Api = {
       status: 'SUBMITTED',
       signedAtSubmit: true,
       rejectionReason: null,
-      offerExpiresAt: null,
       createdAt: now(),
       documents: [],
     };
@@ -649,7 +633,7 @@ export const mockApi: Api = {
     await delay();
     requireUser();
     const app = findApplication(id);
-    if (app.status !== 'SUBMITTED' && app.status !== 'APPROVED') throw fail(409, 'INVALID_STATUS_TRANSITION');
+    if (app.status !== 'SUBMITTED') throw fail(409, 'INVALID_STATUS_TRANSITION');
     app.status = 'CANCELLED';
     persistMicroloan();
   },
@@ -658,29 +642,34 @@ export const mockApi: Api = {
     requireUser();
     return strip(findApplication(id));
   },
+  async requestContract(id) {
+    await delay();
+    requireUser();
+    const app = findApplication(id);
+    if (!['ACTIVE', 'OVERDUE', 'REPAID'].includes(app.status)) {
+      throw fail(409, 'INVALID_STATUS_TRANSITION');
+    }
+    setTimeout(() => {
+      state.notifications.push({
+        id: newId(),
+        type: 'LOAN_CONTRACT_READY',
+        title: 'Договор готов',
+        payload: {
+          applicationId: app.id,
+          cardUrl: `/loans/${app.id}`,
+          contractUrl: `/api/loans/applications/${app.id}/documents/contract`,
+        },
+        read: false,
+        createdAt: now(),
+      });
+      persistMicroloan();
+    }, 2000);
+  },
   // В моках договора нет — отдаём минимальный PDF, чтобы кнопка работала.
   async downloadContract() {
     await delay();
     requireUser();
     return new Blob(['%PDF-1.4\n% mock contract\n%%EOF'], { type: 'application/pdf' });
-  },
-  async requestSignatureCode(id) {
-    await delay();
-    requireUser();
-    const app = findApplication(id);
-    if (app.status !== 'APPROVED') throw fail(409, 'INVALID_STATUS_TRANSITION');
-    if (!state.profile?.phoneVerified) throw fail(403, 'PHONE_NOT_VERIFIED');
-  },
-  async confirmSignature(id, code) {
-    await delay();
-    requireUser();
-    const app = findApplication(id);
-    if (app.status !== 'APPROVED') throw fail(409, 'INVALID_STATUS_TRANSITION');
-    if (!state.profile?.phoneVerified) throw fail(403, 'PHONE_NOT_VERIFIED');
-    if (code !== '1234') throw fail(400, 'OTP_INVALID');
-    app.status = 'ACTIVE';
-    persistMicroloan();
-    return strip(app);
   },
   async requestPhoneVerification() {
     await delay();
@@ -749,7 +738,6 @@ export const mockApi: Api = {
       decidedBy: null,
       decidedAt: null,
       decisionComment: a.rejectionReason,
-      offerExpiresAt: a.offerExpiresAt,
       closedAt: null,
       scoring: MOCK_SCORING,
       passportUrl: `/api/admin/loan-applications/${a.id}/passport`,
@@ -782,8 +770,9 @@ export const mockApi: Api = {
     requireAdmin();
     const app = findApplication(id);
     if (app.status !== 'SUBMITTED') throw fail(409, 'INVALID_STATUS_TRANSITION');
-    app.status = 'APPROVED';
-    app.offerExpiresAt = new Date(Date.now() + 5 * 864e5).toISOString();
+    if (!app.signedAtSubmit) throw fail(409, 'INVALID_STATUS_TRANSITION');
+    app.status = 'ACTIVE';
+    app.dueDate = new Date(Date.now() + app.termDays * 864e5).toISOString().slice(0, 10);
     // The real contract is generated asynchronously after approval.
     app.documents = [
       {
@@ -793,21 +782,16 @@ export const mockApi: Api = {
         createdAt: now(),
       },
     ];
-    // В моках CONTRACT_READY обрабатывается сразу: подписанная при подаче заявка становится ACTIVE.
-    if (app.signedAtSubmit) {
-      app.status = 'ACTIVE';
-      state.notifications.push({
-        id: newId(),
-        type: 'LOAN_ISSUED',
-        payload: {
-          applicationId: app.id,
-          cardUrl: `/loans/${app.id}`,
-          contractUrl: app.documents[0].downloadUrl,
-        },
-        read: false,
-        createdAt: now(),
-      });
-    }
+    state.notifications.push({
+      id: newId(),
+      type: 'LOAN_ISSUED',
+      payload: {
+        applicationId: app.id,
+        cardUrl: `/loans/${app.id}`,
+      },
+      read: false,
+      createdAt: now(),
+    });
     persistMicroloan();
   },
   async adminRejectMicroloanApplication(id, reason) {

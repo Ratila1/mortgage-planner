@@ -5,6 +5,8 @@ import dev.nosurprise.sms.api.error.ValidationException;
 import dev.nosurprise.sms.service.PhoneNormalizer;
 import dev.nosurprise.sms.telegram.domain.TelegramBinding;
 import dev.nosurprise.sms.telegram.domain.TelegramBindingRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,6 +17,8 @@ import java.util.UUID;
 
 @Service
 public class BindingService {
+
+    private static final Logger log = LoggerFactory.getLogger(BindingService.class);
 
     private final TelegramBindingRepository repository;
     private final Clock clock;
@@ -40,14 +44,17 @@ public class BindingService {
      */
     public boolean bindContact(long telegramId, String rawPhone, String username) {
         String phone = normalizeTelegramPhone(rawPhone);
+        log.info("Binding Telegram chat {} by phone: raw={} normalized={}", telegramId, rawPhone, phone);
         Optional<UUID> userId;
         try {
             userId = userService.findUserIdByPhone(phone);
         } catch (AmbiguousPhoneException ex) {
+            log.warn("Ambiguous phone {} for Telegram chat {}", phone, telegramId);
             bot.sendMessage(telegramId, "Несколько аккаунтов привязаны к этому номеру. Обратитесь в поддержку.");
             return false;
         }
         if (userId.isEmpty()) {
+            log.warn("No account found for phone {} (Telegram chat {})", phone, telegramId);
             bot.sendMessage(telegramId, "Аккаунт с таким номером телефона не найден.");
             return false;
         }

@@ -67,6 +67,7 @@ public class TelegramUpdateHandler {
         Object phone = contact.get("phone_number");
         if (phone == null) return;
 
+        log.info("Telegram contact received: chat={}, rawPhone={}", telegramId, phone);
         try {
             bindings.bindContact(telegramId, String.valueOf(phone), username(message.get("from")));
         } catch (Exception ex) {

@@ -111,7 +111,7 @@ class SmsVerifyIntegrationTest extends AbstractSmsIntegrationTest {
     }
 
     @Test
-    @DisplayName("без JWT: 401 — проверку кода может вызвать только backend")
+    @DisplayName("без JWT: 401 — проверку кода может вызвать только loan service")
     void requiresServiceJwt() {
         UUID id = createAndSend();
 
@@ -121,7 +121,7 @@ class SmsVerifyIntegrationTest extends AbstractSmsIntegrationTest {
     }
 
     @Test
-    @DisplayName("user JWT backend'а не может проверять код: нужен service JWT (sub=sms-client)")
+    @DisplayName("user JWT loan service'а не может проверять код: нужен service JWT (sub=sms-client)")
     void rejectsUserJwt() {
         UUID id = createAndSend();
 

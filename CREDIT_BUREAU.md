@@ -3,7 +3,7 @@
 Инструкция для реализации. Формат и конвенции — как в MICROLOANS.md (§7 там действует и здесь).
 Ветка: `feature/Credit_Bureau`. Две части работы:
 
-- **Часть A — монолит** (`backend/`): только VIEW для поиска заявителя и индексы. Mongo и сущности не меняются.
+- **Часть A — loan-service**: только VIEW для поиска заявителя и индексы. Mongo и сущности не меняются.
 - **Часть B — микросервис** `credit-bureau/` (корень репозитория): отвечает внешним банкам по API-ключу.
 
 ---
@@ -51,13 +51,14 @@
 
 ### 3.1.1 Какие заявки считаются кредитной историей
 
-Только займы: `ACTIVE` (договор подписан, деньги выданы) и `REPAID` (погашен). Остальные статусы — не займы:
-`SUBMITTED`/`APPROVED` — в процессе, `REJECTED` — отказ, `CANCELLED` — отозвал клиент, `EXPIRED` — не подписал.
+Только займы: `ACTIVE` (заявка подписана при подаче и одобрена, деньги выданы), `OVERDUE` (просрочен)
+и `REPAID` (погашен). Остальные статусы — не займы: `SUBMITTED` — в процессе, `REJECTED` — отказ,
+`CANCELLED` — отозвал клиент, `EXPIRED` — исторический статус старого потока.
 
 Фильтр работает в двух местах:
 
-- **в поиске** (VIEW, §4): по неподписанной заявке с чужими данными заёмщика не найти. В подписанных заявках
-  телефон, как правило, подтверждён — подпись идёт кодом из SMS на подтверждённый номер;
+- **в поиске** (VIEW, §4): по неподписанной заявке с чужими данными заёмщика не найти. В заявках на выданные займы
+  телефон подтверждён кодом из SMS при подаче;
 - **в ответе** (Mongo, §7.2): `credit_history` хранит все статусы, банку уходят только `ACTIVE` и `REPAID`.
 
 Человек, у которого только отказы или незавершённые заявки, для банка — `found: false`.
@@ -89,7 +90,7 @@
 
 ### 3.5 Почему ФИО и телефон — слабые идентификаторы
 
-ФИО ничем не проверяется, телефон подтверждается кодом только перед подписью договора. На этапе подачи человек
+ФИО ничем не проверяется, телефон подтверждается кодом при подаче заявки. На этапе подачи человек
 может вписать чужие данные. Поэтому банку рекомендуем присылать оба параметра (это в описании Swagger).
 
 ---
@@ -147,15 +148,15 @@ CREATE INDEX idx_loan_applications_applicant_names ON loan_applications
 | Что                                         | Где                                                                     | Доступ                             |
 | ---------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------- |
 | Провайдеры, ключи, журнал | своя БД`nosurprise_bureau` (тот же контейнер Postgres) | чтение/запись, JPA + Flyway  |
-| Поиск заёмщика                    | БД core`nosurprise_core`, VIEW `bureau_applicant_lookup`          | только чтение,`JdbcTemplate` |
+| Поиск заёмщика                    | БД loan-service`nosurprise_loan`, VIEW `bureau_applicant_lookup`          | только чтение,`JdbcTemplate` |
 | Кредитная история              | Mongo`nosurprise.credit_history`                                           | только чтение                |
 | Лимиты, идемпотентность   | Redis (общий контейнер, префикс`bureau:`)             | чтение/запись                |
 
 ### 5.2 Два DataSource
 
 - **основной** — `spring.datasource.*` → `nosurprise_bureau`, обычная автонастройка Spring Boot; на нём JPA и Flyway;
-- **чтение core** — `app.lookup.*` (`LOOKUP_DB_URL/USER/PASSWORD`) → `nosurprise_core`
-  (VIEW создаётся миграциями core; после разделения БД монолита `nosurprise` больше не содержит заявок).
+- **чтение loan-service** — `app.lookup.*` (`LOOKUP_DB_URL/USER/PASSWORD`) → `nosurprise_loan`
+  (VIEW создаётся миграциями loan-service; после разделения БД `nosurprise` больше не содержит заявок).
 
 Реализация: второй пул — не DataSource-бин, а `HikariDataSource` внутри компонента `ApplicantLookup`
 (свой `JdbcTemplate`, закрывается при остановке). Так автонастройка Spring Boot остаётся на базе бюро и не
@@ -171,7 +172,7 @@ CREATE INDEX idx_loan_applications_applicant_names ON loan_applications
 
 ```sql
 CREATE ROLE bureau_reader LOGIN PASSWORD '<из секрета>';
-GRANT CONNECT ON DATABASE nosurprise_core TO bureau_reader;
+GRANT CONNECT ON DATABASE nosurprise_loan TO bureau_reader;
 GRANT USAGE ON SCHEMA public TO bureau_reader;
 GRANT SELECT ON bureau_applicant_lookup TO bureau_reader;   -- только VIEW, таблицы не видны
 ```
@@ -358,11 +359,11 @@ Redis, Postgres монолита или Mongo недоступны → `503` (fa
 ## 10. Инфраструктура
 
 - **БД бюро**: одноразовый сервис `db-init` в docker-compose (образ postgres) при каждом `up` создаёт
-  `nosurprise_bureau`, `nosurprise_core`, `nosurprise_user` и `nosurprise_scoring`, если их нет; `credit-bureau`
-  ждёт `db-init` и `core healthy`, потому что VIEW `bureau_applicant_lookup` создаётся миграциями core.
+  `nosurprise_bureau`, `nosurprise_user` и `nosurprise_loan`, если их нет; `credit-bureau`
+  ждёт `db-init` и `loan-service healthy`, потому что VIEW `bureau_applicant_lookup` создаётся миграциями loan-service.
   Реализация: не `postgres-init` — тот срабатывает только на пустом volume. Таблицы создаёт Flyway бюро (`V1__providers.sql`).
 - **docker-compose**: сервис `credit-bureau` (`expose: ["8091"]`, наружу только через nginx). Env:
-  `BUREAU_DB_URL/USER/PASSWORD` (своя БД), `LOOKUP_DB_URL/USER/PASSWORD` (`nosurprise_core`, только чтение),
+  `BUREAU_DB_URL/USER/PASSWORD` (своя БД), `LOOKUP_DB_URL/USER/PASSWORD` (`nosurprise_loan`, только чтение),
   `MONGODB_URI`, `REDIS_HOST`, `REDIS_PASSWORD`, `BUREAU_ADMIN_KEY`, `BUREAU_SANDBOX_KEY`.
   `frontend` ждёт `api-gateway healthy`: nginx резолвит upstream при старте.
 - **nginx** (`frontend/nginx.conf`): `location /bureau/` → `http://credit-bureau:8091` с `limit_req`.
@@ -373,8 +374,8 @@ Redis, Postgres монолита или Mongo недоступны → `503` (fa
 
 - ФИО и телефон: в журнале — только хеш параметров; в логах — нигде; в ответе — не возвращаются.
 - Ключи провайдеров: только хеш; показ один раз; отзыв и приостановка действуют сразу (проверка на каждом запросе).
-- Доступ к БД core: только VIEW, только чтение (пул `read-only`, в проде — роль с `SELECT` на VIEW).
-- Fail closed: нет Redis, Postgres core или Mongo — `503`, а не ответ без проверок.
+- Доступ к БД loan-service: только VIEW, только чтение (пул `read-only`, в проде — роль с `SELECT` на VIEW).
+- Fail closed: нет Redis, Postgres loan-service или Mongo — `503`, а не ответ без проверок.
 
 ## 12. Тесты
 

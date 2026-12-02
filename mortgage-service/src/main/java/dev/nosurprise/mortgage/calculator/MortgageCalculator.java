@@ -1,166 +1,177 @@
 package dev.nosurprise.mortgage.calculator;
 
+import dev.nosurprise.common.Money;
+
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
- * Калькулятор ипотеки — чистая библиотека без Spring (§Этап C).
- * Перенесён из монолита dev.nosurprise.calculator.
- * Все денежные операции через BigDecimal с SCALE=2, HALF_UP (§5 INSTRUCTION.md).
+ * Чистое расчётное ядро (§5): без Spring, БД и IO. Зависит только от common.Money.
+ * <p>
+ * Правила:
+ * <ul>
+ *   <li>деньги только BigDecimal; промежуточные деления — в Money.MC (20 цифр, HALF_EVEN);</li>
+ *   <li>проценты месяца округляются до копеек (HALF_UP) и уже округлённые входят в остаток;</li>
+ *   <li>последняя строка графика гасит остаток полностью — remaining становится ровно 0.00;</li>
+ *   <li>досрочные погашения применяются после планового платежа того же месяца и ограничены остатком;</li>
+ *   <li>переплата = сумма начисленных процентов.</li>
+ * </ul>
  */
 public class MortgageCalculator {
 
-    public static final int SCALE = 2;
-    public static final RoundingMode ROUNDING = RoundingMode.HALF_UP;
-    public static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
-    public static final int MAX_YEARS = 50;
+    /** годовая ставка % → месячная доля: annualRate / 100 / 12 = annualRate / 1200. */
+    private static final BigDecimal RATE_DIVISOR = new BigDecimal("1200");
+    private static final BigDecimal ZERO_MONEY = new BigDecimal("0.00");
 
-    public MortgageCalculator() {}
-
-    /**
-     * Рассчитывает полный график платежей и итоговые суммы.
-     *
-     * @param params параметры кредита
-     * @return результат расчёта с графиком и суммами
-     */
-    public static CalculationResult calculate(LoanParams params) {
-        validate(params);
-
-        BigDecimal monthlyRate = params.annualRate()
-                .divide(HUNDRED, 10, RoundingMode.HALF_UP)
-                .divide(BigDecimal.valueOf(12), 10, RoundingMode.HALF_UP);
-
-        int totalMonths = params.years() * 12;
-
-        BigDecimal monthlyPayment;
-        if (params.paymentType() == PaymentType.ANNUITY) {
-            monthlyPayment = calculateAnnuityPayment(params.amount(), monthlyRate, totalMonths);
-        } else {
-            throw new UnsupportedOperationException("Only annuity supported for now");
+    public CalculationResult calculate(LoanParams params) {
+        BigDecimal loanAmount = Money.round(params.loanAmount());
+        CalculationResult result = compute(loanAmount, params);
+        if (params.earlyRepayments().isEmpty()) {
+            return result;
         }
+        // «Сэкономили»: сравнение с расчётом без досрочных погашений (§5).
+        CalculationResult base = compute(loanAmount, withoutEarlyRepayments(params));
+        Savings savings = new Savings(
+                Money.round(base.summary().overpayment().subtract(result.summary().overpayment())),
+                base.summary().termMonths() - result.summary().termMonths());
+        return new CalculationResult(result.summary(), result.schedule(), savings);
+    }
 
-        List<ScheduleRow> schedule = new ArrayList<>(totalMonths);
-        BigDecimal remainingPrincipal = params.amount();
+    private LoanParams withoutEarlyRepayments(LoanParams params) {
+        return new LoanParams(params.price(), params.downPayment(), params.termMonths(),
+                params.annualRate(), params.type(), List.of());
+    }
+
+    private CalculationResult compute(BigDecimal loanAmount, LoanParams params) {
+        BigDecimal monthlyRate = params.annualRate().divide(RATE_DIVISOR, Money.MC);
+        int termMonths = params.termMonths();
+        boolean annuity = params.type() == PaymentType.ANNUITY;
+        Map<Integer, List<EarlyRepayment>> earlyByMonth = expandEarlyRepayments(params.earlyRepayments(), termMonths);
+
+        BigDecimal balance = loanAmount;
+        BigDecimal plannedPayment = annuity ? annuityPayment(balance, monthlyRate, termMonths) : null;
+        BigDecimal fixedPrincipal = annuity
+                ? null
+                : Money.round(balance.divide(BigDecimal.valueOf(termMonths), Money.MC));
+
+        List<ScheduleRow> schedule = new ArrayList<>();
+        BigDecimal totalPaid = BigDecimal.ZERO;
         BigDecimal totalInterest = BigDecimal.ZERO;
-        BigDecimal totalPrincipal = BigDecimal.ZERO;
-        BigDecimal totalEarlyRepayment = BigDecimal.ZERO;
 
-        for (int month = 1; month <= totalMonths; month++) {
-            // Проценты за текущий месяц
-            BigDecimal interestPayment = remainingPrincipal.multiply(monthlyRate)
-                    .setScale(SCALE, ROUNDING);
+        for (int month = 1; month <= termMonths && balance.signum() > 0; month++) {
+            // Проценты месяца: округляем до копеек и далее работаем только с округлённым значением.
+            BigDecimal interest = Money.round(balance.multiply(monthlyRate));
+            BigDecimal payment;
+            BigDecimal principal;
+            if (annuity) {
+                payment = plannedPayment;
+                principal = payment.subtract(interest);
+            } else {
+                principal = fixedPrincipal;
+                payment = principal.add(interest);
+            }
 
-            // Основной долг в платеже
-            BigDecimal principalPayment = monthlyPayment.subtract(interestPayment);
+            // Последний платёж (или платёж, покрывающий весь остаток): гасим долг полностью,
+            // чтобы remaining стал ровно 0.00 и не стал отрицательным.
+            boolean closing = principal.compareTo(balance) >= 0 || month == termMonths;
+            if (closing) {
+                principal = balance;
+                payment = principal.add(interest);
+                balance = ZERO_MONEY;
+            } else {
+                balance = balance.subtract(principal);
+            }
 
-            // Досрочное погашение (если есть на этот месяц)
-            BigDecimal earlyRepayment = BigDecimal.ZERO;
-            if (params.earlyRepayments() != null) {
-                for (EarlyRepayment er : params.earlyRepayments()) {
-                    if (er.month() == month) {
-                        earlyRepayment = earlyRepayment.add(er.amount());
+            BigDecimal earlyAmount = ZERO_MONEY;
+            if (!closing) {
+                List<EarlyRepayment> monthEars = earlyByMonth.get(month);
+                if (monthEars != null) {
+                    for (EarlyRepayment er : monthEars) {
+                        // Погашение ограничивается текущим остатком (§5).
+                        BigDecimal amount = er.amount().min(balance);
+                        balance = balance.subtract(amount);
+                        earlyAmount = earlyAmount.add(amount);
+                        totalPaid = totalPaid.add(amount);
+                        if (er.mode() == EarlyRepaymentMode.REDUCE_PAYMENT && balance.signum() > 0) {
+                            int remainingMonths = termMonths - month;
+                            if (annuity) {
+                                // Платёж пересчитывается на оставшийся срок.
+                                plannedPayment = annuityPayment(balance, monthlyRate, remainingMonths);
+                            } else {
+                                // Основной долг: остаток / оставшиеся месяцы.
+                                fixedPrincipal = Money.round(
+                                        balance.divide(BigDecimal.valueOf(remainingMonths), Money.MC));
+                            }
+                        }
+                    }
+                    if (balance.signum() <= 0) {
+                        balance = ZERO_MONEY;
                     }
                 }
             }
 
-            // Нельзя погасить больше, чем остаток основного долга
-            if (earlyRepayment.compareTo(remainingPrincipal.subtract(principalPayment)) > 0) {
-                earlyRepayment = remainingPrincipal.subtract(principalPayment);
-            }
+            totalPaid = totalPaid.add(payment);
+            totalInterest = totalInterest.add(interest);
+            schedule.add(new ScheduleRow(month,
+                    Money.round(payment),
+                    Money.round(principal),
+                    Money.round(interest),
+                    Money.round(earlyAmount),
+                    Money.round(balance)));
 
-            remainingPrincipal = remainingPrincipal.subtract(principalPayment).subtract(earlyRepayment);
-            if (remainingPrincipal.compareTo(BigDecimal.ZERO) < 0) {
-                remainingPrincipal = BigDecimal.ZERO;
-            }
-
-            totalInterest = totalInterest.add(interestPayment);
-            totalPrincipal = totalPrincipal.add(principalPayment);
-            totalEarlyRepayment = totalEarlyRepayment.add(earlyRepayment);
-
-            schedule.add(new ScheduleRow(
-                    month,
-                    monthlyPayment,
-                    principalPayment,
-                    interestPayment,
-                    earlyRepayment,
-                    remainingPrincipal.max(BigDecimal.ZERO)
-            ));
-
-            if (remainingPrincipal.compareTo(BigDecimal.ZERO) <= 0) {
+            if (balance.signum() <= 0) {
                 break;
             }
         }
 
-        BigDecimal totalPayment = monthlyPayment.multiply(BigDecimal.valueOf(schedule.size()))
-                .add(totalEarlyRepayment);
-
-        return new CalculationResult(
-                monthlyPayment,
-                totalPayment,
-                totalInterest,
-                totalPrincipal,
-                totalEarlyRepayment,
-                schedule,
-                new LoanSummary(params.amount(), params.annualRate(), params.years(), params.paymentType())
-        );
+        if (schedule.isEmpty()) {
+            throw new IllegalStateException("schedule must not be empty");
+        }
+        LoanSummary summary = new LoanSummary(
+                schedule.get(0).payment(),
+                Money.round(totalInterest),
+                Money.round(totalPaid),
+                schedule.size());
+        return new CalculationResult(summary, schedule, null);
     }
 
-    /**
-     * Рассчитывает аннуитетный платёж.
-     */
-    private static BigDecimal calculateAnnuityPayment(BigDecimal amount, BigDecimal monthlyRate, int months) {
-        if (monthlyRate.compareTo(BigDecimal.ZERO) == 0) {
-            return amount.divide(BigDecimal.valueOf(months), SCALE, ROUNDING);
+    /** Аннуитетный платёж: S·r / (1 − (1+r)^(−n)) ≡ S·r·(1+r)^n / ((1+r)^n − 1); при r = 0 → S / n. */
+    private BigDecimal annuityPayment(BigDecimal balance, BigDecimal monthlyRate, int months) {
+        if (monthlyRate.signum() == 0) {
+            return Money.round(balance.divide(BigDecimal.valueOf(months), Money.MC));
         }
-        BigDecimal onePlusRate = BigDecimal.ONE.add(monthlyRate);
-        BigDecimal pow = onePlusRate.pow(months);
-        BigDecimal numerator = amount.multiply(monthlyRate).multiply(pow);
-        BigDecimal denominator = pow.subtract(BigDecimal.ONE);
-        return numerator.divide(denominator, SCALE, ROUNDING);
+        BigDecimal growth = BigDecimal.ONE.add(monthlyRate).pow(months);
+        BigDecimal numerator = balance.multiply(monthlyRate).multiply(growth);
+        BigDecimal denominator = growth.subtract(BigDecimal.ONE);
+        return Money.round(numerator.divide(denominator, Money.MC));
     }
 
-    /**
-     * Валидация параметров.
-     */
-    private static void validate(LoanParams params) {
-        if (params.amount() == null || params.amount().compareTo(BigDecimal.ZERO) <= 0) {
-            throw new InvalidCalculationException("Loan amount must be positive");
+    /** Раскидывает погашения по месяцам: REGULAR разворачивается в startMonth, startMonth+everyMonths, ... */
+    private Map<Integer, List<EarlyRepayment>> expandEarlyRepayments(List<EarlyRepayment> earlyRepayments, int termMonths) {
+        Map<Integer, List<EarlyRepayment>> byMonth = new TreeMap<>();
+        for (EarlyRepayment er : earlyRepayments) {
+            if (er.type() == EarlyRepaymentType.ONE_TIME) {
+                int month = er.month();
+                if (month > termMonths) {
+                    throw new InvalidCalculationException(
+                            "earlyRepayment month " + month + " is beyond term " + termMonths);
+                }
+                byMonth.computeIfAbsent(month, m -> new ArrayList<>()).add(er);
+            } else {
+                int start = er.startMonth();
+                if (start > termMonths) {
+                    throw new InvalidCalculationException(
+                            "earlyRepayment startMonth " + start + " is beyond term " + termMonths);
+                }
+                int limit = er.untilMonth() != null ? Math.min(er.untilMonth(), termMonths) : termMonths;
+                for (int month = start; month <= limit; month += er.everyMonths()) {
+                    byMonth.computeIfAbsent(month, m -> new ArrayList<>()).add(er);
+                }
+            }
         }
-        if (params.annualRate() == null || params.annualRate().compareTo(BigDecimal.ZERO) < 0) {
-            throw new InvalidCalculationException("Annual rate must be non-negative");
-        }
-        if (params.years() <= 0) {
-            throw new InvalidCalculationException("Years must be positive");
-        }
-        if (params.years() > MAX_YEARS) {
-            throw new InvalidCalculationException("Years must not exceed " + MAX_YEARS);
-        }
-    }
-
-    /**
-     * Стресс-тест: расчёт при повышении ставки на delta процентных пунктов.
-     */
-    public static StressResult stressTest(LoanParams params, BigDecimal rateDelta) {
-        LoanParams stressedParams = new LoanParams(
-                params.amount(),
-                params.annualRate().add(rateDelta),
-                params.years(),
-                params.paymentType(),
-                params.earlyRepayments()
-        );
-        CalculationResult base = calculate(params);
-        CalculationResult stressed = calculate(stressedParams);
-
-        return new StressResult(
-                base.monthlyPayment(),
-                stressed.monthlyPayment(),
-                base.totalInterest(),
-                stressed.totalInterest(),
-                base.totalPayment(),
-                stressed.totalPayment(),
-                rateDelta
-        );
+        return byMonth;
     }
 }

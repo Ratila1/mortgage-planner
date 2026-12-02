@@ -14,4 +14,5 @@ public record LoanApplicationEvent(UUID eventId, Instant occurredAt, UUID applic
                                    String status) implements OutboxMessage {
 
     public static final String CONTRACT_READY = "CONTRACT_READY";
+    public static final String CONTRACT_REQUESTED = "CONTRACT_REQUESTED";
 }

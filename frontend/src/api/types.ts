@@ -1,5 +1,5 @@
 /**
- * Типы HTTP-контракта. Сверены с DTO бэкенда из ветки dev (пакеты web/dto в backend/src/main/java/dev/nosurprise).
+ * Типы HTTP-контракта. Сверены с DTO loan service (пакеты web/dto в loan-service/src/main/java/dev/nosurprise).
  * Деньги — строки ("88848.79"), идентификаторы — UUID-строки, время — ISO-8601 (UTC).
  */
 
@@ -161,7 +161,7 @@ export interface LoanNotificationPayload {
   applicationId: Id;
   /** Ссылка на карточку заявки (/loans/{id}) — ведёт в личный кабинет. */
   cardUrl: string;
-  /** Договор: GET по этому адресу отдаёт PDF (нужен Bearer). Есть у LOAN_APPROVED и LOAN_ISSUED. */
+  /** Договор: GET по этому адресу отдаёт PDF (нужен Bearer). */
   contractUrl?: string;
   /** Ссылка на подпись — пока совпадает с cardUrl. */
   signUrl?: string;
@@ -172,6 +172,7 @@ export interface LoanNotificationPayload {
 export interface AppNotification {
   id: Id;
   type: NotificationType;
+  title?: string;
   payload: ScenarioRecalculatedPayload | PdfReadyPayload | LoanNotificationPayload | { message?: string } | null;
   read: boolean;
   createdAt: string;
@@ -192,7 +193,6 @@ export type OAuthProvider = 'google' | 'github';
 /** Статусы заявки на микрозайм — как на бэке (MICROLOANS.md §3.8). */
 export type MicroloanApplicationStatus =
   | 'SUBMITTED'
-  | 'APPROVED'
   | 'REJECTED'
   | 'CANCELLED'
   | 'ACTIVE'
@@ -268,9 +268,8 @@ export interface MicroloanApplication {
   /** Подпись дана в форме подачи: шаг подписи после одобрения не нужен. */
   signedAtSubmit?: boolean;
   rejectionReason: string | null;
-  offerExpiresAt: string | null;
   createdAt: string;
-  /** Дата возврата (yyyy-MM-dd): появляется после подписи договора. */
+  /** Дата возврата (yyyy-MM-dd): рассчитывается при выдаче займа. */
   dueDate?: string | null;
   /** Дни просрочки: у OVERDUE — на сегодня, у погашенного — итог. */
   overdueDays?: number | null;
@@ -407,7 +406,6 @@ export interface AdminMicroloanApplicationCard {
   decidedBy: Id | null;
   decidedAt: string | null;
   decisionComment: string | null;
-  offerExpiresAt: string | null;
   closedAt: string | null;
   dueDate?: string | null;
   paidAt?: string | null;
@@ -499,11 +497,10 @@ export interface Api {
   listMyMicroloanApplications(): Promise<MicroloanApplication[]>;
   /** Карточка своей заявки: условия, статус и документы (договор). */
   getMicroloanApplication(id: Id): Promise<MicroloanApplication>;
+  /** Запустить генерацию договора; готовность придёт уведомлением. */
+  requestContract(id: Id): Promise<void>;
   /** Скачивание документа (договора) по downloadUrl из карточки: нужен Bearer, поэтому fetch. */
   downloadContract(downloadUrl: string): Promise<Blob>;
-  /** Подпись договора (§3.10): код приходит SMS на подтверждённый телефон. */
-  requestSignatureCode(id: Id): Promise<void>;
-  confirmSignature(id: Id, code: string): Promise<MicroloanApplication>;
   /** Подтверждение телефона (условие подписи): код приходит SMS на телефон профиля. */
   requestPhoneVerification(): Promise<void>;
   confirmPhoneVerification(code: string): Promise<void>;

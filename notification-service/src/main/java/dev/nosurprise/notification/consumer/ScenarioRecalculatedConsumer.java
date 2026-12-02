@@ -46,7 +46,7 @@ public class ScenarioRecalculatedConsumer {
     @RabbitListener(queues = RabbitConfig.SCENARIO_RECALCULATED_Q)
     public void on(ScenarioRecalculated event) {
         if (event == null || event.eventId() == null || event.userId() == null
-                || event.scenarioId() == null || event.oldRate() == null
+                || event.scenarioId() == null || event.calcId() == null || event.oldRate() == null
                 || event.newRate() == null || event.oldMonthlyPayment() == null
                 || event.newMonthlyPayment() == null || event.oldOverpayment() == null
                 || event.newOverpayment() == null) {
@@ -71,11 +71,21 @@ public class ScenarioRecalculatedConsumer {
             Notification notification = new Notification(
                     event.userId(),
                     event.eventId().toString(),
-                    "scenario.recalculated",
+                    "SCENARIO_RECALCULATED",
                     "Сценарий ипотеки пересчитан",
                     buildBody(event),
                     "/scenarios/" + event.scenarioId()
             );
+            notification.setPayload(Map.of(
+                    "scenarioId", event.scenarioId().toString(),
+                    "calcId", event.calcId(),
+                    "oldRate", event.oldRate().toPlainString(),
+                    "newRate", event.newRate().toPlainString(),
+                    "oldMonthlyPayment", event.oldMonthlyPayment().toPlainString(),
+                    "newMonthlyPayment", event.newMonthlyPayment().toPlainString(),
+                    "oldOverpayment", event.oldOverpayment().toPlainString(),
+                    "newOverpayment", event.newOverpayment().toPlainString()
+            ));
             notificationService.createIfAbsent(notification);
 
             // Отправляем email пользователю (email получаем из user-service).

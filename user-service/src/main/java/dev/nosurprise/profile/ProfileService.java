@@ -26,13 +26,15 @@ public class ProfileService {
     private final Clock clock;
     private final ApplicationEventPublisher events;
     private final OutboxPublisher outbox;
+    private final PhoneNormalizer phoneNormalizer;
 
     public ProfileService(CustomerProfileRepository repository, Clock clock, ApplicationEventPublisher events,
-                          OutboxPublisher outbox) {
+                          OutboxPublisher outbox, PhoneNormalizer phoneNormalizer) {
         this.repository = repository;
         this.clock = clock;
         this.events = events;
         this.outbox = outbox;
+        this.phoneNormalizer = phoneNormalizer;
     }
 
     @Transactional(readOnly = true)
@@ -64,16 +66,21 @@ public class ProfileService {
      */
     @Transactional
     public ProfileView saveProfile(UUID userId, ProfileData data) {
+        // Храним телефон только в каноническом E.164: иначе поиск по номеру (Telegram/SMS) может
+        // не найти профиль из-за иной записи того же номера.
+        ProfileData normalized = new ProfileData(data.lastName(), data.firstName(), data.middleName(),
+                phoneNormalizer.toE164(data.phone()), data.monthlyIncome(), data.birthDate(), data.sex(),
+                data.country(), data.city());
         CustomerProfile profile = repository.findById(userId)
                 .orElseGet(() -> new CustomerProfile(userId, clock.instant()));
         String previousPhone = profile.getPhone();
-        profile.apply(data, clock.instant());
+        profile.apply(normalized, clock.instant());
         ProfileView saved = ProfileView.from(repository.save(profile));
-        if (!Objects.equals(previousPhone, data.phone())) {
-            events.publishEvent(new PhoneChangedEvent(userId, previousPhone, data.phone()));
+        if (!Objects.equals(previousPhone, normalized.phone())) {
+            events.publishEvent(new PhoneChangedEvent(userId, previousPhone, normalized.phone()));
             outbox.publish("user.phone.changed", "user", userId,
                     new UserPhoneChangedMessage(UUID.randomUUID(), clock.instant(), userId,
-                            previousPhone, data.phone()));
+                            previousPhone, normalized.phone()));
         }
         return saved;
     }

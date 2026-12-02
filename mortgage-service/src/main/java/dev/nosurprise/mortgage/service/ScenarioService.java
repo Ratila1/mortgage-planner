@@ -1,5 +1,6 @@
 package dev.nosurprise.mortgage.service;
 
+import dev.nosurprise.common.event.ExportPdfRequested;
 import dev.nosurprise.mortgage.calculator.CalculationResult;
 import dev.nosurprise.mortgage.calculator.LoanParams;
 import dev.nosurprise.mortgage.calculator.MortgageCalculator;
@@ -9,9 +10,12 @@ import dev.nosurprise.mortgage.domain.OutboxEvent;
 import dev.nosurprise.mortgage.domain.ScenarioDocument;
 import dev.nosurprise.mortgage.repository.CalculationRepository;
 import dev.nosurprise.mortgage.repository.ScenarioRepository;
+import dev.nosurprise.mortgage.web.dto.CreateScenarioFromParamsRequest;
 import dev.nosurprise.mortgage.web.dto.CreateScenarioRequest;
 import dev.nosurprise.mortgage.web.dto.UpdateScenarioRequest;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.nosurprise.mortgage.web.CalcRequestMapper;
+import dev.nosurprise.mortgage.web.dto.CalcRequest;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -35,17 +39,20 @@ public class ScenarioService {
 
     private final ScenarioRepository scenarioRepository;
     private final CalculationRepository calculationRepository;
+    private final CalculationService calculationService;
     private final MortgageCalculator calculator;
     private final OutboxService outboxService;
     private final ObjectMapper objectMapper;
 
     public ScenarioService(ScenarioRepository scenarioRepository,
                            CalculationRepository calculationRepository,
+                           CalculationService calculationService,
                            MortgageCalculator calculator,
                            OutboxService outboxService,
                            ObjectMapper objectMapper) {
         this.scenarioRepository = scenarioRepository;
         this.calculationRepository = calculationRepository;
+        this.calculationService = calculationService;
         this.calculator = calculator;
         this.outboxService = outboxService;
         this.objectMapper = objectMapper;
@@ -62,6 +69,11 @@ public class ScenarioService {
         String scenarioId = UUID.randomUUID().toString();
         ScenarioDocument scenario = new ScenarioDocument(scenarioId, calcId, userId, request.name());
         scenario.setDescription(request.description());
+        scenario.setOfferId(calc.getOfferId());
+        scenario.setPrice(calc.getPrice());
+        scenario.setDownPayment(calc.getDownPayment());
+        scenario.setTermMonths(calc.getTermMonths());
+        scenario.setEarlyRepayments(List.of());
 
         // Применяем переопределения
         if (request.amount() != null) scenario.setAmount(request.amount());
@@ -70,6 +82,36 @@ public class ScenarioService {
         if (request.paymentType() != null) scenario.setPaymentType(request.paymentType());
 
         recalculate(scenario, calc);
+        scenario.setActualTermMonths(calc.getActualTermMonths());
+        return scenarioRepository.save(scenario);
+    }
+
+    /**
+     * Создаёт сценарий из полных параметров калькулятора (POST /api/scenarios).
+     * Расчёт выполняется и сохраняется, сценарий ссылается на его calcId.
+     */
+    @Transactional
+    public ScenarioDocument createFromParams(String userId, String name, CalcRequest request, String offerId) {
+        CalcRequest calcRequest = new CalcRequest(request.price(), request.downPayment(), request.termMonths(),
+                request.annualRate(), request.type(), offerId, request.earlyRepayments());
+        CalculationDocument calc = calculationService.create(userId, calcRequest);
+
+        ScenarioDocument scenario = new ScenarioDocument(
+                UUID.randomUUID().toString(), calc.getCalcId(), userId, name);
+        scenario.setOfferId(offerId);
+        scenario.setPrice(calc.getPrice());
+        scenario.setDownPayment(calc.getDownPayment());
+        scenario.setTermMonths(calc.getTermMonths());
+        scenario.setEarlyRepayments(CalcRequestMapper.toParams(request).earlyRepayments());
+        scenario.setAmount(calc.getAmount());
+        scenario.setAnnualRate(calc.getAnnualRate());
+        scenario.setYears(calc.getYears());
+        scenario.setPaymentType(calc.getPaymentType());
+        scenario.setMonthlyPayment(calc.getMonthlyPayment());
+        scenario.setTotalPayment(calc.getTotalPayment());
+        scenario.setTotalInterest(calc.getTotalInterest());
+        scenario.setTotalOverpayment(calc.getTotalInterest());
+        scenario.setActualTermMonths(calc.getActualTermMonths());
         return scenarioRepository.save(scenario);
     }
 
@@ -104,6 +146,30 @@ public class ScenarioService {
         ScenarioDocument scenario = scenarioRepository.findByScenarioIdAndUserId(scenarioId, userId)
                 .orElseThrow(() -> new ScenarioNotFoundException("scenario not found: " + scenarioId));
         scenarioRepository.delete(scenario);
+    }
+
+    /**
+     * Публикует событие export.pdf.requested в outbox: pdf-service асинхронно сгенерирует
+     * PDF для сценария (GridFS) и опубликует событие pdf.ready для уведомления пользователя.
+     * Сценарий проверяется на принадлежность пользователю (404 иначе).
+     */
+    public void requestExport(String userId, String scenarioId) {
+        ScenarioDocument scenario = scenarioRepository.findByScenarioIdAndUserId(scenarioId, userId)
+                .orElseThrow(() -> new ScenarioNotFoundException("scenario not found: " + scenarioId));
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventId", UUID.randomUUID().toString());
+        payload.put("occurredAt", Instant.now().toString());
+        payload.put("schemaVersion", ExportPdfRequested.SCHEMA_VERSION);
+        payload.put("ownerId", userId);
+        payload.put("ownerType", "scenario");
+        payload.put("template", "scenario");
+        payload.put("dataRef", scenario.getScenarioId());
+        payload.put("fileName", "scenario-" + scenario.getScenarioId() + ".pdf");
+        payload.put("scenarioId", scenario.getScenarioId());
+        payload.put("calcId", scenario.getCalcId());
+        outboxService.save("export.pdf.requested", objectMapper.writeValueAsString(payload),
+                ExportPdfRequested.SCHEMA_VERSION, Instant.now());
     }
 
     /**
@@ -155,19 +221,27 @@ public class ScenarioService {
 
         List<ScenarioDocument> toSave = new ArrayList<>(scenarios.size());
         for (ScenarioDocument scenario : scenarios) {
-            // Пересчитываем с новой ставкой (если сценарий не переопределил ставку)
-            BigDecimal effectiveRate = scenario.getAnnualRate() != null ? scenario.getAnnualRate() : newRate;
-            LoanParams params = new LoanParams(
-                    calc.getAmount(), effectiveRate, calc.getYears(),
-                    PaymentType.valueOf(calc.getPaymentType()),
-                    List.of()
-            );
-            CalculationResult result = MortgageCalculator.calculate(params);
+            BigDecimal scenarioRate = scenario.getAnnualRate();
+            boolean followsOfferRate = scenarioRate == null || scenarioRate.compareTo(oldRate) == 0;
+            if (!followsOfferRate) {
+                continue;
+            }
+            BigDecimal oldMonthlyPayment = scenario.getMonthlyPayment();
+            BigDecimal oldOverpayment = scenario.getTotalOverpayment();
+            BigDecimal effectiveRate = newRate;
+            int termMonths = calc.getTermMonths() > 0 ? calc.getTermMonths() : calc.getYears() * 12;
+            LoanParams params = new LoanParams(calc.getAmount(), BigDecimal.ZERO, termMonths, effectiveRate,
+                    PaymentType.valueOf(calc.getPaymentType()), List.of());
+            CalculationResult result = calculator.calculate(params);
 
-            scenario.setMonthlyPayment(result.monthlyPayment());
-            scenario.setTotalPayment(result.totalPayment());
-            scenario.setTotalInterest(result.totalInterest());
-            scenario.setTotalOverpayment(result.totalInterest());
+            if (scenarioRate != null) {
+                scenario.setAnnualRate(newRate);
+            }
+            scenario.setMonthlyPayment(result.summary().monthlyPayment());
+            scenario.setTotalPayment(result.summary().totalPaid());
+            scenario.setTotalInterest(result.summary().overpayment());
+            scenario.setTotalOverpayment(result.summary().overpayment());
+            scenario.setActualTermMonths(result.summary().termMonths());
             scenario.setUpdatedAt(Instant.now());
 
             // Публикуем событие в outbox для notification-service
@@ -181,10 +255,10 @@ public class ScenarioService {
                 payload.put("userId", scenario.getUserId());
                 payload.put("oldRate", oldRate);
                 payload.put("newRate", newRate);
-                payload.put("oldMonthlyPayment", scenario.getMonthlyPayment() != null ? scenario.getMonthlyPayment() : result.monthlyPayment());
-                payload.put("newMonthlyPayment", result.monthlyPayment());
-                payload.put("oldOverpayment", scenario.getTotalOverpayment() != null ? scenario.getTotalOverpayment() : result.totalInterest());
-                payload.put("newOverpayment", result.totalInterest());
+                payload.put("oldMonthlyPayment", oldMonthlyPayment != null ? oldMonthlyPayment : result.summary().monthlyPayment());
+                payload.put("newMonthlyPayment", result.summary().monthlyPayment());
+                payload.put("oldOverpayment", oldOverpayment != null ? oldOverpayment : result.summary().overpayment());
+                payload.put("newOverpayment", result.summary().overpayment());
 
                 outboxService.save(new OutboxEvent(
                         UUID.randomUUID().toString(),
@@ -206,19 +280,21 @@ public class ScenarioService {
     private void recalculate(ScenarioDocument scenario, CalculationDocument calc) {
         BigDecimal effectiveAmount = scenario.getAmount() != null ? scenario.getAmount() : calc.getAmount();
         BigDecimal effectiveRate = scenario.getAnnualRate() != null ? scenario.getAnnualRate() : calc.getAnnualRate();
-        int effectiveYears = scenario.getYears() != null ? scenario.getYears() : calc.getYears();
+        int baseTermMonths = calc.getTermMonths() > 0 ? calc.getTermMonths() : calc.getYears() * 12;
+        int effectiveTermMonths = scenario.getYears() != null ? scenario.getYears() * 12 : baseTermMonths;
         String effectivePaymentType = scenario.getPaymentType() != null ? scenario.getPaymentType() : calc.getPaymentType();
 
         LoanParams params = new LoanParams(
-                effectiveAmount, effectiveRate, effectiveYears,
+                effectiveAmount, BigDecimal.ZERO, effectiveTermMonths, effectiveRate,
                 PaymentType.valueOf(effectivePaymentType),
                 List.of()
         );
         CalculationResult result = calculator.calculate(params);
 
-        scenario.setMonthlyPayment(result.monthlyPayment());
-        scenario.setTotalPayment(result.totalPayment());
-        scenario.setTotalInterest(result.totalInterest());
-        scenario.setTotalOverpayment(result.totalInterest());
+        scenario.setMonthlyPayment(result.summary().monthlyPayment());
+        scenario.setTotalPayment(result.summary().totalPaid());
+        scenario.setTotalInterest(result.summary().overpayment());
+        scenario.setTotalOverpayment(result.summary().overpayment());
+        scenario.setActualTermMonths(result.summary().termMonths());
     }
 }

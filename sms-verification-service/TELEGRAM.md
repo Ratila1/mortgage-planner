@@ -6,7 +6,7 @@ now also stores the plaintext SMS code in Redis so Telegram can send the same co
 
 ## Flow
 
-1. The backend starts a signing request (`POST /api/loans/applications/{id}/signature`). It still sends the
+1. The loan service starts a signing request (`POST /api/loans/applications/{id}/signature`). It still sends the
    SMS code and additionally stores a `telegram_verifications` row and publishes `verification.requested`
    with the created `smsId` to `domain.events`. The HTTP response contains `verificationId`.
 2. This service consumes `verification.requested`, reads the SMS code from the short-lived Redis key
@@ -14,9 +14,9 @@ now also stores the plaintext SMS code in Redis so Telegram can send the same co
    the bound Telegram chat. Status becomes `SENT`. Events without `smsId`, or with an `smsId` whose code is
    missing or expired, leave the verification `PENDING` and send no Telegram code.
 3. The client polls `GET /api/verify/{id}/status` and posts `POST /api/verify/{id}/confirm` with
-   `{ "code": "123456" }`. Both endpoints require the backend user JWT.
-4. On success this service calls `POST /api/internal/verifications/{id}/complete` on the backend with
-   `X-Service-Token`. The backend executes the signing operation idempotently by verification id.
+   `{ "code": "123456" }`. Both endpoints require the loan service user JWT.
+4. On success this service calls `POST /api/internal/verifications/{id}/complete` on the loan service with
+   `X-Service-Token`. The loan service executes the signing operation idempotently by verification id.
 
 Binding: `/start` sends a `request_contact` keyboard; the contact's phone is resolved through
 `GET /api/internal/users/by-phone?phone=...` and stored in `sms.telegram_bindings`. The endpoint
@@ -47,7 +47,7 @@ Redis keys: `tg:otp:{id}` (hash, TTL from the event), `tg:otp:used:{id}` (24 h),
 ## Environment
 
 `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_POLLING_ENABLED`,
-`TELEGRAM_WEBHOOK_SECRET_TOKEN`, `SERVICE_TOKEN`, `MAIN_BACKEND_URL`, `RABBITMQ_HOST`,
+`TELEGRAM_WEBHOOK_SECRET_TOKEN`, `SERVICE_TOKEN`, `LOAN_SERVICE_URL`, `RABBITMQ_HOST`,
 `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`. `SERVICE_TOKEN` is mandatory: compose refuses
 to start with it unset.
 

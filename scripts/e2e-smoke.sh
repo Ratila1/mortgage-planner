@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# E2E smoke through the edge: nginx/frontend -> api-gateway -> auth/user/core.
+# E2E smoke through the edge: nginx/frontend -> api-gateway -> auth/user/loan-service.
 # Boots the whole stack, then checks the registration -> letter -> verification -> session chain,
 # the public calculator endpoints and the internal-contour isolation.
 # Requires: docker compose, curl, jq, openssl.

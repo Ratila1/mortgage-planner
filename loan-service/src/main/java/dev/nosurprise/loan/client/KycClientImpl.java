@@ -2,7 +2,7 @@ package dev.nosurprise.loan.client;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestClient;
-import dev.nosurprise.loan.config.ServiceTokenProvider;
+import dev.nosurprise.loan.config.InternalServiceTokenProvider;
 
 import java.time.Duration;
 import java.util.List;
@@ -12,10 +12,10 @@ public class KycClientImpl implements KycClient {
 
     private final RestClient rest;
     private final Duration retention;
-    private final ServiceTokenProvider serviceTokenProvider;
+    private final InternalServiceTokenProvider serviceTokenProvider;
 
     public KycClientImpl(RestClient.Builder builder, String baseUrl, Duration retention,
-                         ServiceTokenProvider serviceTokenProvider) {
+                         InternalServiceTokenProvider serviceTokenProvider) {
         this.rest = builder.baseUrl(baseUrl).build();
         this.retention = retention;
         this.serviceTokenProvider = serviceTokenProvider;
@@ -30,7 +30,7 @@ public class KycClientImpl implements KycClient {
     public KycContent loadForAdmin(String userId, String documentId, String adminId, String ip) {
         var response = rest.get()
                 .uri("/internal/v1/users/{userId}/kyc/{documentId}", userId, documentId)
-                .header("X-Service-Token", serviceTokenProvider.token("loan-service"))
+                .header("X-Service-Token", serviceTokenProvider.token())
                 .header("X-Admin-Id", adminId)
                 .header("X-Admin-Ip", ip)
                 .retrieve()
@@ -53,7 +53,7 @@ public class KycClientImpl implements KycClient {
         List<UUID> uuids = documentIds.stream().map(UUID::fromString).toList();
         rest.post()
                 .uri("/internal/v1/kyc/purge")
-                .header("X-Service-Token", serviceTokenProvider.token("loan-service"))
+                .header("X-Service-Token", serviceTokenProvider.token())
                 .body(new PurgeKycRequest(uuids))
                 .retrieve()
                 .toBodilessEntity();

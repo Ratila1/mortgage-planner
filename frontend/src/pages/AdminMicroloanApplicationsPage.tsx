@@ -14,7 +14,7 @@ import { formatDate, formatDateTime, formatMoney } from '../lib/format';
 import { MICROLOAN_STATUS_LABELS, MICROLOAN_STATUS_TONES } from './MicroloanApplicationsPage';
 
 const STATUSES: MicroloanApplicationStatus[] = [
-  'SUBMITTED', 'APPROVED', 'ACTIVE', 'OVERDUE', 'REJECTED', 'CANCELLED', 'EXPIRED', 'REPAID',
+  'SUBMITTED', 'ACTIVE', 'OVERDUE', 'REJECTED', 'CANCELLED', 'EXPIRED', 'REPAID',
 ];
 
 /** С этого дня просрочки админ видит подсказку «кандидат в ЧС» (CREDIT_POLICY.md §5.3). */
@@ -319,8 +319,10 @@ function FragmentRow({
                 <Button
                   size="sm"
                   loading={busyId === app.id}
-                  disabled={!isScored(app.scoring)}
-                  title={isScored(app.scoring) ? undefined : 'Одобрить можно после результата скоринга'}
+                  disabled={!isScored(app.scoring) || app.signedAtSubmit === false}
+                  title={!isScored(app.scoring)
+                    ? 'Одобрить можно после результата скоринга'
+                    : app.signedAtSubmit === false ? 'Перед выдачей займа нужна подпись при подаче заявки' : undefined}
                   onClick={() => onAction(() => api.adminApproveMicroloanApplication(app.id), 'заявка одобрена')}
                 >
                   Одобрить
@@ -506,12 +508,6 @@ function ApplicationDetail({ id }: { id: string }) {
           <DetailRow label="Решение принято" value={card.decidedAt ? formatDateTime(card.decidedAt) : '—'} />
           <DetailRow label="Кто решил" value={card.decidedBy ?? '—'} />
           <DetailRow label="Комментарий" value={card.decisionComment || '—'} />
-          {!card.signedAtSubmit && (
-            <DetailRow
-              label="Подписать до"
-              value={card.offerExpiresAt ? formatDateTime(card.offerExpiresAt) : '—'}
-            />
-          )}
         </DetailSection>
       </div>
 
@@ -549,7 +545,7 @@ function ApplicationDetail({ id }: { id: string }) {
 
         <DetailSection title="Документы заявки">
           {card.documents.length === 0 ? (
-            <p className="text-sm text-ink-3">Документов пока нет — договор появится после одобрения и подписи.</p>
+            <p className="text-sm text-ink-3">Документов пока нет — договор формируется после выдачи займа.</p>
           ) : (
             <ul className="space-y-1.5 text-sm">
               {card.documents.map((doc) => (

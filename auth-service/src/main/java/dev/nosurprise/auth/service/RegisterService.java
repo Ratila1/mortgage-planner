@@ -66,7 +66,7 @@ public class RegisterService {
     private void sendVerification(String email, String token) {
         String confirmUrl = baseUrl + "/verify-email?token=" + token;
         try {
-            publisher.publish("mail.requested", new MailRequested(UUID.randomUUID(), clock.instant(), email,
+            publisher.publish("mail.requested", new MailRequested(UUID.randomUUID(), clock.instant(), MailRequested.SCHEMA_VERSION, email,
                     "Confirm your email",
                     "Confirm your email: " + confirmUrl + " . The link is valid for 24 hours."));
         } catch (RuntimeException ex) {

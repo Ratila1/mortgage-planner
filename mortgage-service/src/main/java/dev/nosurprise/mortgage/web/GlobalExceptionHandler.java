@@ -3,6 +3,8 @@ package dev.nosurprise.mortgage.web;
 import dev.nosurprise.mortgage.calculator.InvalidCalculationException;
 import dev.nosurprise.mortgage.service.CalcNotFoundException;
 import dev.nosurprise.mortgage.service.OfferNotFoundException;
+import dev.nosurprise.mortgage.service.PdfNotFoundException;
+import dev.nosurprise.mortgage.service.PdfNotReadyException;
 import dev.nosurprise.mortgage.service.ScenarioNotFoundException;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
@@ -43,6 +45,16 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(OfferNotFoundException.class)
     public ResponseEntity<Map<String, Object>> handleOfferNotFound(OfferNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorBody(404, "Not Found", ex.getMessage()));
+    }
+
+    @ExceptionHandler(PdfNotReadyException.class)
+    public ResponseEntity<Map<String, Object>> handlePdfNotReady(PdfNotReadyException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(errorBody(409, "Conflict", ex.getMessage()));
+    }
+
+    @ExceptionHandler(PdfNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handlePdfNotFound(PdfNotFoundException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorBody(404, "Not Found", ex.getMessage()));
     }
 

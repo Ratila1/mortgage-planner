@@ -5,4 +5,8 @@ public class InvalidStatusTransitionException extends RuntimeException {
     public InvalidStatusTransitionException(LoanStatus from, LoanStatus to) {
         super("status transition " + from + " -> " + to + " is not allowed");
     }
+
+    public InvalidStatusTransitionException(String message) {
+        super(message);
+    }
 }

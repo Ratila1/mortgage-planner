@@ -1,17 +1,17 @@
 package dev.nosurprise.mortgage.calculator;
 
-import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * Результат расчёта ипотеки.
+ * Результат расчёта. savings == null, если досрочных погашений не было.
  */
 public record CalculationResult(
-        BigDecimal monthlyPayment,
-        BigDecimal totalPayment,
-        BigDecimal totalInterest,
-        BigDecimal totalPrincipal,
-        BigDecimal totalEarlyRepayment,
+        LoanSummary summary,
         List<ScheduleRow> schedule,
-        LoanSummary summary
-) {}
+        Savings savings
+) {
+
+    public CalculationResult {
+        schedule = List.copyOf(schedule);
+    }
+}

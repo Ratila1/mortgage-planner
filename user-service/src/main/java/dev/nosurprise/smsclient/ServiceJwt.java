@@ -26,13 +26,14 @@ final class ServiceJwt {
     private final SecretKey key;
 
     ServiceJwt(String secret) {
-        if (secret == null || secret.isBlank()) {
-            throw new IllegalStateException("SMS client service JWT secret is not configured");
-        }
-        this.key = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+        this.key = secret == null || secret.isBlank() ? null
+                : new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
     }
 
     String mint() {
+        if (key == null) {
+            throw new IllegalStateException("SMS client service JWT secret is not configured");
+        }
         Instant now = Instant.now();
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
             .subject(SUBJECT)

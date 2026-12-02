@@ -17,8 +17,10 @@ public record ExportPdfRequested(
         UUID ownerId,
         String ownerType,          // "scenario" | "loan-contract" | ...
         String template,           // имя шаблона в ресурсах pdf-service
-        String dataRef,            // ссылка на данные для генерации (calcId / applicationId и т. п.)
-        String fileName
+        String dataRef,            // ссылка на данные для генерации (scenarioId / calcId и т. п. )
+        String fileName,
+        UUID scenarioId,           // сценарий ипотеки, для которого генерируется PDF
+        UUID calcId                 // расчёт, лежащий в основе сценария
 ) implements DomainEvent {
 
     public ExportPdfRequested {

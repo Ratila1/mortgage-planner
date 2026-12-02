@@ -3,7 +3,7 @@
 Инструкция для реализации. Формат и конвенции — как в MICROLOANS.md и CREDIT_BUREAU.md.
 Ветка: `feature/credit-policy`. Три части работы:
 
-- **Часть A — монолит** (`backend/`): только то, без чего нельзя, потому что монолит — хозяин заявки:
+- **Часть A — loan-service**: только то, без чего нельзя, потому что loan-service — хозяин заявки:
   новые поля профиля, статус `OVERDUE`, запрос скоринга и приём результата, запрет одобрения без скоринга.
 - **Часть B — микросервис** `credit-policy/` (корень репозитория): правила, расчёт,
   чёрный список, журнал расчётов, админский API.
@@ -158,12 +158,12 @@
 ### 5.1 Переходы
 
 ```
-SUBMITTED → APPROVED → ACTIVE ──(due_date прошла)──→ OVERDUE
+SUBMITTED ──(одобрено)──→ ACTIVE ──(due_date прошла)──→ OVERDUE
                          │                              │
                          └──→ REPAID ←──────────────────┘
 ```
 
-- При подписи договора: `due_date = дата подписи (Europe/Minsk) + term_days`.
+- При одобрении подписанной при подаче заявки: `due_date = дата выдачи (Europe/Minsk) + term_days`.
 - `LoanOverdueJob` (cron `app.loan.overdue-cron`, по умолчанию 00:10 по Минску; повторный запуск безопасен):
   `ACTIVE` с `due_date < сегодня` под `FOR UPDATE SKIP LOCKED` → `OVERDUE`, журнал, события
   `loan.application.overdue` (уведомление) и `loan.history.changed` (Mongo).

@@ -16,6 +16,7 @@ import dev.nosurprise.loan.scoring.ScoringRequester;
 import dev.nosurprise.loan.type.LoanType;
 import dev.nosurprise.loan.type.LoanTypeInactiveException;
 import dev.nosurprise.loan.type.LoanTypeService;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -27,8 +28,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Действия клиента с заявкой (MICROLOANS.md §3.3): подача, отзыв, история, карточка.
@@ -39,7 +42,7 @@ import java.util.UUID;
 public class LoanApplicationService {
 
     private static final List<LoanStatus> ACTIVE_STATUSES =
-            List.of(LoanStatus.SUBMITTED, LoanStatus.APPROVED, LoanStatus.ACTIVE, LoanStatus.OVERDUE);
+            List.of(LoanStatus.SUBMITTED, LoanStatus.ACTIVE, LoanStatus.OVERDUE);
 
     private final LoanApplicationRepository repository;
     private final LoanDocumentRepository documents;
@@ -101,8 +104,11 @@ public class LoanApplicationService {
         try {
             repository.saveAndFlush(application);
         } catch (DataIntegrityViolationException ex) {
-            // Параллельный запрос успел первым: сработал uq_loan_applications_one_active (V15).
-            throw new ActiveApplicationExistsException();
+            if (isActiveApplicationConstraintViolation(ex)) {
+                // Параллельный запрос успел первым: сработал uq_loan_applications_one_active.
+                throw new ActiveApplicationExistsException();
+            }
+            throw ex;
         }
         recorder.statusChanged(application.getId(), null, LoanStatus.SUBMITTED, userId);
         publish(LoanRoutingKeys.SUBMITTED, application, now);
@@ -125,6 +131,16 @@ public class LoanApplicationService {
         return repository.findByUserIdOrderByCreatedAtDesc(userId, PageRequest.of(page, size));
     }
 
+    private static boolean isActiveApplicationConstraintViolation(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation
+                    && "uq_loan_applications_one_active".equals(violation.getConstraintName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Чужая заявка — 404, а не 403 (§5). */
     @Transactional(readOnly = true)
     public LoanApplication getOwned(UUID userId, UUID applicationId) {
@@ -135,6 +151,29 @@ public class LoanApplicationService {
     @Transactional(readOnly = true)
     public List<LoanDocument> documentsOf(UUID applicationId) {
         return documents.findByApplicationIdOrderByCreatedAt(applicationId);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, List<LoanDocument>> documentsFor(List<UUID> applicationIds) {
+        if (applicationIds.isEmpty()) {
+            return Map.of();
+        }
+        return documents.findByApplicationIdInOrderByCreatedAt(applicationIds).stream()
+                .collect(Collectors.groupingBy(LoanDocument::getApplicationId));
+    }
+
+    @Transactional
+    public void requestContract(UUID userId, UUID applicationId) {
+        LoanApplication application = getOwned(userId, applicationId);
+        if (!List.of(LoanStatus.ACTIVE, LoanStatus.OVERDUE, LoanStatus.REPAID).contains(application.getStatus())
+                || !application.isSignedAtSubmit()) {
+            throw new InvalidStatusTransitionException(
+                    "contract is not available for application " + applicationId);
+        }
+        Instant now = clock.instant();
+        outbox.publish(LoanRoutingKeys.CONTRACT_REQUESTED, LoanRoutingKeys.AGGREGATE, applicationId,
+                new LoanApplicationEvent(UUID.randomUUID(), now, applicationId, userId,
+                        LoanApplicationEvent.CONTRACT_REQUESTED));
     }
 
     @Transactional(readOnly = true)

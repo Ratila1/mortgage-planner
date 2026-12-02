@@ -367,7 +367,7 @@ export function FileInput({
   };
 
   return (
-    <div className={cx('flex items-center gap-3 rounded-xl border border-line bg-field transition', className)}>
+    <div className={cx('relative flex items-center gap-3 rounded-xl border border-line bg-field transition', className)}>
       <label
         htmlFor={rest.id}
         className="flex-1 cursor-pointer px-3.5 py-2.5 text-ink-2"

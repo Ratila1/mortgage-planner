@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "NoSurprise: бизнес-флоу + кредитное бюро",
-    "description": "Полный путь клиента и кредитное бюро через nginx (http://localhost:8080).\n\nПорядок:\n1. «Админ: провайдеры и ключи» (01–02) — провайдер бюро и apiKey. Перед этим заполните adminKey и sandboxKey.\n2. A–E — регистрация, подтверждение email через Mailpit, профиль, телефон, паспорт, заявка, одобрение, договор, подпись.\n3. F–I — бюро видит ACTIVE, погашение, бюро видит REPAID, отказ и отмена.\n   J — кредитная политика: правила, цели, чёрный список → автоотказ (класс F).\n   Перед одобрением D04 ждёт результат скоринга (credit-policy, RabbitMQ).\n4. Дальше — прежние запросы бюро 06–20 и журнал 05 (уже по новому клиенту).\n\nДва шага требуют ручного ввода: B04 и E04. Код SMS (при SMS_PROVIDER=log) только в логах:\n  docker compose logs backend | grep \"SMS stub\"\nВставьте 6 цифр в переменную smsCode и отправьте запрос. Поэтому Run collection идёт до B03, дальше — по папкам.\n\nB05 загружает passport.png из папки коллекции: в Postman укажите её как Working directory (Settings → General) или выберите файл вручную.\nНеверные ключи бюро считаются как неудачи по IP: после 10 за 10 минут бюро отвечает 429.",
+    "description": "Полный путь клиента и кредитное бюро через nginx (http://localhost:8080).\n\nПорядок:\n1. «Админ: провайдеры и ключи» (01–02) — провайдер бюро и apiKey. Перед этим заполните adminKey и sandboxKey.\n2. A–E — регистрация, подтверждение email через Mailpit, профиль, телефон, паспорт, заявка, одобрение, договор, подпись.\n3. F–I — бюро видит ACTIVE, погашение, бюро видит REPAID, отказ и отмена.\n   J — кредитная политика: правила, цели, чёрный список → автоотказ (класс F).\n   Перед одобрением D04 ждёт результат скоринга (credit-policy, RabbitMQ).\n4. Дальше — прежние запросы бюро 06–20 и журнал 05 (уже по новому клиенту).\n\nДва шага требуют ручного ввода: B04 и E04. Код SMS (при SMS_PROVIDER=log) только в логах:\n  docker compose logs loan-service | grep \"SMS stub\"\nВставьте 6 цифр в переменную smsCode и отправьте запрос. Поэтому Run collection идёт до B03, дальше — по папкам.\n\nB05 загружает passport.png из папки коллекции: в Postman укажите её как Working directory (Settings → General) или выберите файл вручную.\nНеверные ключи бюро считаются как неудачи по IP: после 10 за 10 минут бюро отвечает 429.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -630,7 +630,7 @@
                 "verification"
               ]
             },
-            "description": "202. Повторно — не раньше чем через 60 секунд. Код из SMS: при SMS_PROVIDER=log он есть только в логах — `docker compose logs backend | grep \"SMS stub\"`. Скопируйте 6 цифр в переменную коллекции smsCode и отправьте этот запрос вручную."
+            "description": "202. Повторно — не раньше чем через 60 секунд. Код из SMS: при SMS_PROVIDER=log он есть только в логах — `docker compose logs loan-service | grep \"SMS stub\"`. Скопируйте 6 цифр в переменную коллекции smsCode и отправьте этот запрос вручную."
           },
           "event": [
             {
@@ -671,7 +671,7 @@
                 "confirm"
               ]
             },
-            "description": "Код из SMS: при SMS_PROVIDER=log он есть только в логах — `docker compose logs backend | grep \"SMS stub\"`. Скопируйте 6 цифр в переменную коллекции smsCode и отправьте этот запрос вручную.",
+            "description": "Код из SMS: при SMS_PROVIDER=log он есть только в логах — `docker compose logs loan-service | grep \"SMS stub\"`. Скопируйте 6 цифр в переменную коллекции smsCode и отправьте этот запрос вручную.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"code\": \"{{smsCode}}\"\n}",
@@ -689,7 +689,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "if (!/^\\d{6}$/.test(pm.collectionVariables.get('smsCode') || '')) {",
-                  "  console.warn('smsCode пуст: возьмите код из docker compose logs backend (строка SMS stub)');",
+                  "  console.warn('smsCode пуст: возьмите код из docker compose logs loan-service (строка SMS stub)');",
                   "}"
                 ]
               }
@@ -1559,7 +1559,7 @@
                 "signature"
               ]
             },
-            "description": "202. Нужен подтверждённый телефон. Код из SMS: при SMS_PROVIDER=log он есть только в логах — `docker compose logs backend | grep \"SMS stub\"`. Скопируйте 6 цифр в переменную коллекции smsCode и отправьте этот запрос вручную."
+            "description": "202. Нужен подтверждённый телефон. Код из SMS: при SMS_PROVIDER=log он есть только в логах — `docker compose logs loan-service | grep \"SMS stub\"`. Скопируйте 6 цифр в переменную коллекции smsCode и отправьте этот запрос вручную."
           },
           "event": [
             {
@@ -1601,7 +1601,7 @@
                 "confirm"
               ]
             },
-            "description": "Код из SMS: при SMS_PROVIDER=log он есть только в логах — `docker compose logs backend | grep \"SMS stub\"`. Скопируйте 6 цифр в переменную коллекции smsCode и отправьте этот запрос вручную.",
+            "description": "Код из SMS: при SMS_PROVIDER=log он есть только в логах — `docker compose logs loan-service | grep \"SMS stub\"`. Скопируйте 6 цифр в переменную коллекции smsCode и отправьте этот запрос вручную.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"code\": \"{{smsCode}}\"\n}",
@@ -1619,7 +1619,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "if (!/^\\d{6}$/.test(pm.collectionVariables.get('smsCode') || '')) {",
-                  "  console.warn('smsCode пуст: возьмите код из docker compose logs backend (строка SMS stub)');",
+                  "  console.warn('smsCode пуст: возьмите код из docker compose logs loan-service (строка SMS stub)');",
                   "}"
                 ]
               }

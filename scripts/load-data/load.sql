@@ -84,14 +84,14 @@ FROM generate_series(1, :users) AS n
 ON CONFLICT DO NOTHING;
 
 -- План заявок: раз в 35 дней (дольше самого длинного займа), последняя — свежая.
--- Открытой (SUBMITTED/APPROVED/ACTIVE) может быть только последняя: так требует uq_loan_applications_one_active.
+-- Открытой (SUBMITTED/ACTIVE) может быть только последняя: так требует uq_loan_applications_one_active.
 \echo '4/7 план заявок'
 CREATE TEMP TABLE load_apps ON COMMIT DROP AS
 WITH plan AS (
     SELECT n, k,
            CASE
-               WHEN k = :per_user THEN (ARRAY['ACTIVE','SUBMITTED','APPROVED','ACTIVE','REPAID','REJECTED'])[(n % 6) + 1]
-               ELSE (ARRAY['REPAID','REPAID','REPAID','REPAID','REJECTED','CANCELLED','EXPIRED'])[((n + k) % 7) + 1]
+               WHEN k = :per_user THEN (ARRAY['ACTIVE','SUBMITTED','ACTIVE','REPAID','REJECTED'])[(n % 5) + 1]
+               ELSE (ARRAY['REPAID','REPAID','REPAID','REPAID','REJECTED','CANCELLED'])[((n + k) % 6) + 1]
            END AS status,
            CASE WHEN (n + k) % 3 = 0 THEN 'a1111111-1111-1111-1111-111111111111'::uuid
                 ELSE 'a2222222-2222-2222-2222-222222222222'::uuid END AS type_id
@@ -112,8 +112,6 @@ SELECT md5('load-app-' || n || '-' || k)::uuid AS id,
        n, k, status, type_id, daily_rate, modifier, amount, term_days, created_at,
        round(amount * daily_rate / 100 * term_days, 2) AS interest,
        CASE WHEN status IN ('SUBMITTED', 'CANCELLED') THEN NULL ELSE created_at + interval '1 day' END AS decided_at,
-       CASE WHEN status = 'APPROVED' THEN now() + interval '5 days'
-            WHEN status IN ('ACTIVE', 'REPAID', 'EXPIRED') THEN created_at + interval '6 days' END AS offer_expires_at,
        CASE status
            WHEN 'REPAID'    THEN created_at + make_interval(days => term_days + 2)
            WHEN 'REJECTED'  THEN created_at + interval '1 day'
@@ -131,7 +129,7 @@ FROM terms;
 INSERT INTO loan_applications (id, user_id, loan_type_id, amount, term_days, daily_rate, modifier, interest, total,
                                applicant_last_name, applicant_first_name, applicant_middle_name, applicant_phone,
                                applicant_monthly_income, kyc_document_id, status, decided_at, decision_comment,
-                               offer_expires_at, closed_at, due_date, paid_at, created_at, updated_at)
+                               closed_at, due_date, paid_at, created_at, updated_at)
 SELECT a.id, a.user_id, a.type_id, a.amount, a.term_days, a.daily_rate, a.modifier, a.interest,
        a.amount + a.interest + a.modifier,
        cp.last_name, cp.first_name, cp.middle_name, cp.phone, cp.monthly_income,
@@ -142,7 +140,7 @@ SELECT a.id, a.user_id, a.type_id, a.amount, a.term_days, a.daily_rate, a.modifi
            WHEN 'SUBMITTED' THEN NULL
            WHEN 'CANCELLED' THEN NULL
            ELSE 'Нагрузочные данные' END,
-       a.offer_expires_at, a.closed_at, a.due_date, a.paid_at, a.created_at,
+       a.closed_at, a.due_date, a.paid_at, a.created_at,
        coalesce(a.closed_at, a.decided_at, a.created_at)
 FROM load_apps a
 JOIN customer_profile cp ON cp.user_id = a.user_id
@@ -154,18 +152,15 @@ SELECT a.id, 'STATUS_CHANGED', p.steps[i - 1], p.steps[i],
        CASE WHEN p.steps[i] IN ('SUBMITTED', 'CANCELLED', 'ACTIVE') THEN a.user_id END,
        CASE p.steps[i]
            WHEN 'SUBMITTED' THEN a.created_at
-           WHEN 'APPROVED'  THEN a.decided_at
            WHEN 'REJECTED'  THEN a.decided_at
-           WHEN 'ACTIVE'    THEN a.decided_at + interval '2 hours'
+           WHEN 'ACTIVE'    THEN a.decided_at
            ELSE a.closed_at END
 FROM load_apps a
 JOIN (VALUES ('SUBMITTED', ARRAY[NULL, 'SUBMITTED']),
-             ('APPROVED',  ARRAY[NULL, 'SUBMITTED', 'APPROVED']),
-             ('ACTIVE',    ARRAY[NULL, 'SUBMITTED', 'APPROVED', 'ACTIVE']),
-             ('REPAID',    ARRAY[NULL, 'SUBMITTED', 'APPROVED', 'ACTIVE', 'REPAID']),
+             ('ACTIVE',    ARRAY[NULL, 'SUBMITTED', 'ACTIVE']),
+             ('REPAID',    ARRAY[NULL, 'SUBMITTED', 'ACTIVE', 'REPAID']),
              ('REJECTED',  ARRAY[NULL, 'SUBMITTED', 'REJECTED']),
-             ('CANCELLED', ARRAY[NULL, 'SUBMITTED', 'CANCELLED']),
-             ('EXPIRED',   ARRAY[NULL, 'SUBMITTED', 'APPROVED', 'EXPIRED'])) AS p(status, steps)
+             ('CANCELLED', ARRAY[NULL, 'SUBMITTED', 'CANCELLED'])) AS p(status, steps)
      ON p.status = a.status
 CROSS JOIN LATERAL generate_series(2, array_length(p.steps, 1)) AS i
 WHERE NOT EXISTS (SELECT 1 FROM loan_events e WHERE e.application_id = a.id)

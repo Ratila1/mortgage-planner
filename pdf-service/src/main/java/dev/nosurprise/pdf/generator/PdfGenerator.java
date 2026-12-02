@@ -11,6 +11,7 @@ import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
 import dev.nosurprise.common.event.ExportPdfRequested;
+import dev.nosurprise.pdf.client.ScenarioExportData;
 
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Генерация PDF через OpenPDF (§генерация pdf-service).
+ * Документ собирается из данных сценария, пришедших из mortgage-service.
  */
 @Component
 public class PdfGenerator {
@@ -32,23 +34,16 @@ public class PdfGenerator {
     /** Имя шрифта с поддержкой кириллицы (ресурс classpath). */
     private static final String FONT_PATH = "/fonts/DejaVuSans.ttf";
 
-    /**
-     * Генерирует PDF по событию экспорта.
-     *
-     * @param event событие export.pdf.requested из common-lib
-     * @param scheduleRows строки графика в формате {@code [month, payment, principal, interest, earlyRepayment, balance]}
-     * @return байты PDF
-     */
-    public byte[] generate(ExportPdfRequested event, List<Object[]> scheduleRows) {
+    public byte[] generate(ExportPdfRequested event, ScenarioExportData data) {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            writePdf(event, scheduleRows, out);
+            writePdf(event, data, out);
             return out.toByteArray();
         } catch (Exception ex) {
             throw new IllegalStateException("failed to generate PDF", ex);
         }
     }
 
-    public void writePdf(ExportPdfRequested event, List<Object[]> scheduleRows, OutputStream out) {
+    public void writePdf(ExportPdfRequested event, ScenarioExportData data, OutputStream out) {
         try {
             BaseFont baseFont = BaseFont.createFont(FONT_PATH, BaseFont.IDENTITY_H, BaseFont.EMBEDDED);
             Font titleFont = new Font(baseFont, 16, Font.BOLD);
@@ -68,17 +63,39 @@ public class PdfGenerator {
                     event.occurredAt().atZone(ZoneOffset.UTC).format(DATE_FORMATTER), normalFont));
             document.add(new Paragraph(" "));
 
-            document.add(new Paragraph("Шаблон: " + event.template(), normalFont));
-            document.add(new Paragraph("Владелец: " + event.ownerType() + " / " + event.ownerId(), normalFont));
-            document.add(new Paragraph("Идентификатор запроса: " + event.eventId(), normalFont));
+            document.add(new Paragraph("Входные параметры", normalFont));
+            document.add(new Paragraph("Цена: " + value(data.price()), normalFont));
+            document.add(new Paragraph("Первоначальный взнос: " + value(data.downPayment()), normalFont));
+            document.add(new Paragraph("Сумма кредита: " + value(data.loanAmount()), normalFont));
+            document.add(new Paragraph("Срок: " + data.termMonths() + " мес.", normalFont));
+            document.add(new Paragraph("Ставка: " + value(data.annualRate()) + "%", normalFont));
+            document.add(new Paragraph("Тип платежа: " + value(data.type()), normalFont));
+            document.add(new Paragraph("Досрочные погашения: " + earlyRepaymentsText(data.earlyRepayments()), normalFont));
             document.add(new Paragraph(" "));
 
+            document.add(new Paragraph("Результаты", normalFont));
+            document.add(new Paragraph("Ежемесячный платёж: " + value(data.monthlyPayment()), normalFont));
+            document.add(new Paragraph("Общая сумма выплат: " + value(data.totalPaid()), normalFont));
+            document.add(new Paragraph("Переплата: " + value(data.overpayment()), normalFont));
+            document.add(new Paragraph(" "));
+
+            if (data.bankName() != null) {
+                document.add(new Paragraph("Предложение банка: " + data.bankName() +
+                        " (ставка " + value(data.rate()) + "%)", normalFont));
+                document.add(new Paragraph(" "));
+            }
+            if (data.createdAt() != null) {
+                document.add(new Paragraph("Сценарий создан: " + data.createdAt().atZone(ZoneOffset.UTC).format(DATE_FORMATTER), normalFont));
+                document.add(new Paragraph(" "));
+            }
+
             document.add(new Paragraph("График платежей", normalFont));
-            if (scheduleRows == null || scheduleRows.isEmpty()) {
+            List<ScenarioExportData.ScheduleRow> rows = data.schedule() == null ? List.of() : data.schedule();
+            if (rows.isEmpty()) {
                 document.add(new Paragraph("Нет данных графика", normalFont));
             } else {
                 PdfPTable table = new PdfPTable(6);
-                table.setWidthPercentage(100);
+                table.setWidthPercentage(100.0f);
                 addHeaderCell(table, "Месяц", smallFont);
                 addHeaderCell(table, "Платёж", smallFont);
                 addHeaderCell(table, "Основной долг", smallFont);
@@ -86,13 +103,13 @@ public class PdfGenerator {
                 addHeaderCell(table, "Досрочно", smallFont);
                 addHeaderCell(table, "Остаток", smallFont);
 
-                for (Object[] row : scheduleRows) {
-                    table.addCell(new Phrase(String.valueOf(row[0]), smallFont));
-                    table.addCell(new Phrase(String.valueOf(row[1]), smallFont));
-                    table.addCell(new Phrase(String.valueOf(row[2]), smallFont));
-                    table.addCell(new Phrase(String.valueOf(row[3]), smallFont));
-                    table.addCell(new Phrase(String.valueOf(row[4]), smallFont));
-                    table.addCell(new Phrase(String.valueOf(row[5]), smallFont));
+                for (ScenarioExportData.ScheduleRow row : rows) {
+                    table.addCell(new Phrase(String.valueOf(row.month()), smallFont));
+                    table.addCell(new Phrase(row.payment(), smallFont));
+                    table.addCell(new Phrase(row.principal(), smallFont));
+                    table.addCell(new Phrase(row.interest(), smallFont));
+                    table.addCell(new Phrase(row.earlyRepayment(), smallFont));
+                    table.addCell(new Phrase(row.balance(), smallFont));
                 }
                 document.add(table);
             }
@@ -107,5 +124,16 @@ public class PdfGenerator {
         PdfPCell cell = new PdfPCell(new Phrase(text, font));
         cell.setHorizontalAlignment(Element.ALIGN_CENTER);
         table.addCell(cell);
+    }
+
+    private static String value(String value) {
+        return value == null ? "0" : value;
+    }
+
+    private static String earlyRepaymentsText(List<ScenarioExportData.EarlyRepaymentRow> earlyRepayments) {
+        if (earlyRepayments == null || earlyRepayments.isEmpty()) {
+            return "нет";
+        }
+        return earlyRepayments.size() + " шт.";
     }
 }

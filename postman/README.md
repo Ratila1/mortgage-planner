@@ -11,11 +11,11 @@
 
 1. Postman → **Import** → перетащить оба файла.
 2. Справа сверху выбрать окружение **Mortgage Planner (local)**.
-3. Убедиться, что стек поднят: `docker compose ps` (нужны backend, sms-verification-service, frontend, mailpit).
+3. Убедиться, что стек поднят: `docker compose ps` (нужны loan-service, sms-verification-service, frontend, mailpit).
 
 ## Порядок запуска
 
-Всё идёт через фронтовый nginx `http://localhost:8080`: backend и SMS-сервис наружу не опубликованы.
+Всё идёт через фронтовый nginx `http://localhost:8080`: loan-service и SMS-сервис наружу не опубликованы.
 
 1. **1. Auth (email) → Register** — `202`. Скрипт сам генерирует новый `email` на каждый запуск: на уже зарегистрированный адрес письмо не придёт.
 2. **Mailpit: find confirmation email** — читает `http://localhost:8025/api/v1/search`. Письмо доставляется асинхронно через outbox, поэтому при пустом ответе подождите 1–2 секунды и отправьте запрос ещё раз (повторный запуск `Register` создаст нового пользователя — лучше просто повторить поиск).
@@ -46,7 +46,7 @@ docker exec nosurprise-postgres-1 psql -U nosurprise -d nosurprise -c "select ph
 
 ## Ограничения, о которые легко споткнуться
 
-- Лимиты backend на IP: register 5/мин, login 10/мин, refresh/logout 30/мин, consume 10/мин, login-link 5/мин. Превышение → `429`.
+- Лимиты loan service на IP: register 5/мин, login 10/мин, refresh/logout 30/мин, consume 10/мин, login-link 5/мин. Превышение → `429`.
 - SMS-сервис: 3 запроса в минуту на номер, 30 в минуту на IP.
 - Код живёт 5 минут; 3 неверных попытки сжигают его.
 - Sim-провайдер успешен примерно в 70% случаев. `400` с `"SMS not yet sent, please wait"` — это `NOT_READY`, подождите 15–30 секунд (ретраи 15s/30s) и повторите.
@@ -55,7 +55,7 @@ docker exec nosurprise-postgres-1 psql -U nosurprise -d nosurprise -c "select ph
 ## Повторный запрос кода
 
 Повторный `POST /api/me/phone/verification` (и запрос кода подписи) разрешён не чаще одного раза
-в 60 секунд; раньше — `429 RATE_LIMITED`. На каждый запрос backend генерирует новый
+в 60 секунд; раньше — `429 RATE_LIMITED`. На каждый запрос loan service генерирует новый
 `Idempotency-Key`, поэтому после сгорания кода или истечения 5 минут можно запросить новый код.
 Если отправка не удалась (SMS-сервис недоступен или ответил ошибкой), cooldown снимается и запрос
 можно повторить сразу.

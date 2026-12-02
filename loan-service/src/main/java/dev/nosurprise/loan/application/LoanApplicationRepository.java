@@ -34,21 +34,13 @@ public interface LoanApplicationRepository extends JpaRepository<LoanApplication
     boolean existsByUserIdAndStatusIn(UUID userId, List<LoanStatus> statuses);
 
     /**
-     * Истёкшие предложения под блокировкой. SKIP LOCKED: задача на нескольких инстансах
-     * не обработает одну заявку дважды (§6).
-     */
-    @Query(value = "SELECT id FROM loan_applications WHERE status = 'APPROVED' AND offer_expires_at <= :now "
-            + "ORDER BY offer_expires_at LIMIT :limit FOR UPDATE SKIP LOCKED", nativeQuery = true)
-    List<UUID> lockExpiredOffers(@Param("now") Instant now, @Param("limit") int limit);
-
-    /**
      * Фото паспорта, у которых истёк срок хранения (§3.11): заявка отклонена, отменена или истекла
      * раньше границы, и на фото не ссылается ни одна живая или подписанная заявка.
      */
     @Query(value = "SELECT DISTINCT a.kyc_document_id FROM loan_applications a "
             + "WHERE a.status IN ('REJECTED', 'CANCELLED', 'EXPIRED') AND a.closed_at < :before "
             + "AND NOT EXISTS (SELECT 1 FROM loan_applications b WHERE b.kyc_document_id = a.kyc_document_id "
-            + "  AND b.status IN ('SUBMITTED', 'APPROVED', 'ACTIVE', 'OVERDUE', 'REPAID'))", nativeQuery = true)
+            + "  AND b.status IN ('SUBMITTED', 'ACTIVE', 'OVERDUE', 'REPAID'))", nativeQuery = true)
     List<UUID> findKycDocumentsPastRetention(@Param("before") Instant before);
 
     /**

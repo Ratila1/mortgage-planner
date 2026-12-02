@@ -38,9 +38,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Internal API consumed by Auth and core (and SMS for the phone lookup). Protected by
+ * Internal API consumed by Auth and loan (and SMS for the phone lookup). Protected by
  * X-Service-Token; passwords and password hashes cross this boundary but are never returned.
- * The contract changes additively only: consumers (core/auth/sms) are deployed after the provider.
+ * The contract changes additively only: consumers (loan/auth/sms) are deployed after the provider.
  */
 @RestController
 @RequestMapping("/internal/v1")

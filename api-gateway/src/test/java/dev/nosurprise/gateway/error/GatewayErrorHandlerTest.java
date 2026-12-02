@@ -47,7 +47,7 @@ class GatewayErrorHandlerTest {
     void unknownHostBecomesBadGateway() {
         MockServerWebExchange exchange = exchange();
 
-        handler.handle(exchange, new RuntimeException("route failed", new UnknownHostException("core")))
+        handler.handle(exchange, new RuntimeException("route failed", new UnknownHostException("loan-service")))
                 .block();
 
         assertProblem(exchange, 502, "DEPENDENCY_UNAVAILABLE");

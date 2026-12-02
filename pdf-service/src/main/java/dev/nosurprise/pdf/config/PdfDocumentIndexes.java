@@ -13,7 +13,7 @@ import org.springframework.data.mongodb.core.index.IndexOperations;
  * Индексы коллекции {@code pdf_documents} (§хранение pdf-service).
  * Уникальный индекс по eventId гарантирует идемпотентность: повторная доставка
  * одного события export.pdf.requested не создаёт второй документ метаданных.
- * Индекс ownerType+ownerId+createdAt(u6) ускоряет выборку списка документов владельца.
+ * Индексы ускоряют выборку документов владельца и сценария.
  */
 @Configuration
 public class PdfDocumentIndexes {
@@ -31,6 +31,12 @@ public class PdfDocumentIndexes {
                     .on("ownerId", Sort.Direction.ASC)
                     .on("createdAt", Sort.Direction.DESC)
                     .named("owner_type_owner_id_created_at_idx"));
+            ops.createIndex(new Index()
+                    .on("ownerType", Sort.Direction.ASC)
+                    .on("ownerId", Sort.Direction.ASC)
+                    .on("dataRef", Sort.Direction.ASC)
+                    .on("createdAt", Sort.Direction.DESC)
+                    .named("owner_type_owner_id_data_ref_created_at_idx"));
         };
     }
 }
