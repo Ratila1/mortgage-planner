@@ -2,11 +2,11 @@
 
 <img src="frontend/public/favicon.svg" width="88" alt="Логотип — домик на зелёном фоне с золотой дверью" />
 
-# ООО «Тмыв денег» — ипотека без сюрпризов
+# ООО «Тмыв денег» — ипотека и микрозаймы без сюрпризов
 
-**Честная цена ипотеки на 25 лет — за один экран, без логина и мелкого шрифта.**
+**Честная цена ипотеки и понятный микрозайм — за один экран, без мелкого шрифта.**
 
-Ежемесячный платёж · реальная переплата · полный график · досрочные погашения · стресс-тест ставки
+Ипотечный калькулятор · стресс-тест ставки · сценарии и сравнение · микрозаймы · SMS/Telegram-подтверждение · PDF-документы
 
 [![CI](https://github.com/Ratila1/mortgage-planner/actions/workflows/ci.yml/badge.svg)](https://github.com/Ratila1/mortgage-planner/actions/workflows/ci.yml)
 ![Java](https://img.shields.io/badge/Java-25-13603f?logo=openjdk&logoColor=white)
@@ -19,92 +19,80 @@
 
 ---
 
-Люди берут ипотеку на 25 лет и не понимают, сколько переплатят и что будет, если ставка вырастет.
-Сервис быстро и честно показывает цифры: расчёт на `BigDecimal`, график с точностью до копейки,
-тест «а если ставка +3 п.п.?». Ядро — модульный монолит; отправка SMS и Telegram-уведомления
-вынесены в два небольших сервиса, которые наружу не публикуются.
+Проект вырос из ипотечного калькулятора в учебную финтех-платформу: ипотека, микрозаймы, личный кабинет, админка, события, уведомления и отдельные сервисы для auth/users/SMS/PDF/скоринга. Деньги считаются через `BigDecimal`, контракт API синхронизирован между backend и frontend, а межсервисные действия идут через HTTP + RabbitMQ.
 
 ## ✨ Возможности
 
 | | Фича | Что умеет |
 |---|---|---|
-| 🧮 | **Калькулятор без логина** | Аннуитетный и дифференцированный платёж, график (таблица + диаграмма), разовые и регулярные досрочные погашения (уменьшить срок / платёж), «сколько сэкономите» |
-| 📈 | **Стресс-тест** | Что будет с платежом и переплатой, если ставка вырастет на 1–5 п.п. |
-| 👤 | **Аккаунты** | Email + пароль с подтверждением почты, вход по одноразовому коду (OTP), вход через Google/GitHub, JWT (access + refresh в httpOnly-cookie) |
-| 🗂 | **Личный кабинет** | Сохранение сценариев, сравнение 2–3 сценариев бок о бок, история расчётов, уведомления |
-| 📄 | **PDF-график** | Экспорт графика сценария в PDF — генерация через очередь, файл хранится в GridFS |
-| 🛠 | **Админка** | CRUD банковских предложений; смена ставки запускает пересчёт затронутых сценариев и уведомление пользователей («было → стало») через RabbitMQ |
+| 🧮 | **Ипотечный калькулятор** | Аннуитетный/дифференцированный платёж, график (таблица + диаграмма), досрочные погашения, «сколько сэкономите» |
+| 📈 | **Стресс-тест** | Пересчёт платежа и переплаты при росте ставки на 1–5 п.п. |
+| 🗂 | **Сценарии ипотеки** | Сохранение, сравнение 2–3 сценариев, история расчётов, экспорт PDF |
+| 💳 | **Микрозаймы** | Каталог типов займов, расчёт условий, заявка, статусная модель, договор/подписание, кабинет заявок |
+| 👤 | **Аккаунты** | Email+пароль с подтверждением, magic link/OTP, Google/GitHub OAuth2, JWT (access + refresh cookie) |
+| 📱 | **SMS/Telegram** | Отдельный `sms-verification-service`: OTP, подтверждение телефона, подпись/верификации, Telegram 2FA/привязка |
+| 🛠 | **Админка** | Банковские предложения, пользователи, типы микрозаймов, заявки по микрозаймам, админ-панель |
+| 🔔 | **Уведомления и события** | RabbitMQ-события, уведомления пользователю, пересчёт/реакции на изменения предложений |
 
 ## 🖥 Экраны
 
 | Путь | Что там |
 |---|---|
-| `/` | калькулятор (без входа) |
-| `/login`, `/register`, `/verify-email` | вход, регистрация, подтверждение почты |
-| `/scenarios` | сохранённые сценарии + экспорт PDF |
-| `/compare` | сравнение 2–3 сценариев |
+| `/` | ипотечный калькулятор (без входа) |
+| `/microloan` | калькулятор микрозайма |
+| `/microloan/application` | оформление заявки на микрозайм (авторизованный пользователь) |
+| `/scenarios`, `/compare`, `/cabinet/applications` | кабинет: сценарии, сравнение, заявки |
 | `/notifications` | уведомления |
-| `/admin/offers` | админка банковских предложений |
+| `/login`, `/register`, `/verify-email` | вход/регистрация/подтверждение почты |
+| `/admin` | админ-панель (предложения, пользователи, микрозаймы, заявки) |
 
 ## 🚀 Быстрый старт
 
-> Нужны Docker и Docker Compose. Всё поднимается одной командой.
+> Нужны Docker и Docker Compose.
 
 ```bash
 cp .env.example .env
-# SERVICE_TOKEN обязателен: без него compose не поднимется (внутренний контур).
-# JWT_SECRET остаётся только как legacy-секрет service-JWT для sms-verification-service:
-# access-токены выпускает auth-service (RS256), ключи генерируются в volume jwtkeys.
-# openssl rand -base64 48
+# Обязательно задайте: POSTGRES_PASSWORD, RABBITMQ_PASSWORD, SERVICE_TOKEN.
+# JWT_SECRET нужен как legacy-секрет для sms-verification-service (service JWT).
+# Access-токены пользователей выпускает auth-service (RS256, ключи в volume jwtkeys).
 docker compose up --build
 ```
 
 | Что | Адрес |
 |---|---|
 | 💚 Приложение (фронт + API) | [http://localhost:8080](http://localhost:8080) |
-| 🐰 RabbitMQ UI | [http://localhost:15672](http://localhost:15672) — `nosurprise` / пароль из `.env` (`RABBITMQ_PASSWORD`) |
+| 🐰 RabbitMQ UI | [http://localhost:15672](http://localhost:15672) — `nosurprise` / пароль из `.env` |
 | 📬 Письма (Mailpit) | [http://localhost:8025](http://localhost:8025) |
-| 📊 Метрики (Prometheus) | [http://localhost:9090](http://localhost:9090) — basic auth `METRICS_USER` / `METRICS_PASSWORD` |
-| 📈 Дашборды (Grafana) | [http://localhost:3000](http://localhost:3000) — `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` |
+| 📊 Prometheus | [http://localhost:9090](http://localhost:9090) — basic auth `METRICS_USER` / `METRICS_PASSWORD` |
+| 📈 Grafana | [http://localhost:3000](http://localhost:3000) — `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD` |
 
 <details>
 <summary><b>🔑 Демо-доступ и детали запуска</b></summary>
 
-- `.env` необязателен: у всех переменных в `docker-compose.yml` есть значения по умолчанию,
-  кроме `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD`, `SERVICE_TOKEN` и legacy `JWT_SECRET`.
-- Старт упорядочен healthcheck-ами: nginx открывает порт только когда Spring Boot полностью поднялся.
-- **Схема запуска:** nginx → `api-gateway` → `auth-service` / `user-service` / `core`;
-  порты сервисов наружу не публикуются, `/internal/**` и `/api/internal/**` закрыты в nginx и gateway.
-- **Демо-админ** создаётся user-service при старте: `admin@nosurprise.local` / `admin12345`
-  (меняется через `APP_ADMIN_EMAIL` / `APP_ADMIN_PASSWORD`).
-- Обычный пользователь — регистрация на сайте; письмо с подтверждением приходит в Mailpit.
-- Ключи подписи access-токенов лежат в volume `jwtkeys` (`/data/jwt`). Удаление volume инвалидирует
-  все сессии; в проде задаются PEM-файлы и `JWT_ALLOW_GENERATED_KEYS=false`.
-- Чистый старт с пустыми базами: `docker compose down -v` (demo-данные пересоздаются сидами).
-- Кнопки «Войти через Google / GitHub» появляются сами, когда auth-service запущен с профилем `oauth`:
-  фронт спрашивает список провайдеров у `GET /api/auth/oauth/providers`.
+- `.env` обязателен для секретов: минимум `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD`, `SERVICE_TOKEN` (и `JWT_SECRET` для legacy SMS service-JWT).
+- Наружу опубликован только frontend/nginx на `:8080` (плюс dev/infra порты RabbitMQ/Mailpit/Prometheus/Grafana). Сервисы общаются внутри docker-сети.
+- Схема входа: nginx → `api-gateway` → нужный сервис; `/internal/**` и `/api/internal/**` снаружи закрыты.
+- Демо-админ создаётся user-service при старте: `admin@nosurprise.local` / `admin12345` (меняется через `APP_ADMIN_EMAIL` / `APP_ADMIN_PASSWORD`).
+- Письма подтверждения/уведомлений попадают в Mailpit.
+- Ключи подписи access-токенов (auth-service, RS256/JWKS) хранятся в volume `jwtkeys`. Удаление volume инвалидирует сессии.
+- Чистый старт: `docker compose down -v`.
 
 </details>
 
 <details>
-<summary><b>📨 SMS и уведомления</b></summary>
+<summary><b>📨 SMS / OTP</b></summary>
 
-- `sms-verification-service` (порт `8091` внутри docker-сети) — единственный, кто отправляет SMS.
-  nginx не проксирует `/api/v1/sms`: снаружи доступен только backend, сервис вызывается по HTTP
-  с service-to-service JWT.
-- Повторный запрос кода — не чаще одного раза в 60 секунд, иначе `429 RATE_LIMITED`.
-  Это касается и подтверждения телефона, и подписи договора.
-- Провайдер задаётся `SMS_VERIFY_PROVIDER`: `sim` (по умолчанию), `vonage` или `twilio`.
-- В профиле `sim` SMS реально не уходят. Код лежит в `sms.sms_request.message` — по спеке он хранится
-  открытым текстом, чтобы переживать ретраи отправки. Посмотреть последний код:
+- `sms-verification-service` — единственный сервис, который создаёт/отправляет/проверяет SMS-коды.
+- Внутренний контракт: HTTP + service JWT (`X-Service-Token`), снаружи `/api/v1/sms` не проксируется.
+- Провайдер: `SMS_VERIFY_PROVIDER=sim|vonage|twilio` (по умолчанию `sim`).
+- В режиме `sim` SMS не уходят во внешний шлюз; код хранится в `sms.sms_request.message` (по спеке) для отладки/ретраев.
 
-  ```bash
-  docker compose exec postgres psql -U nosurprise -d nosurprise \
-    -c "select message from sms.sms_request order by created_at desc limit 1"
-  ```
+```bash
+docker compose exec postgres psql -U nosurprise -d nosurprise \
+  -c "select message from sms.sms_request order by created_at desc limit 1"
+```
 
-- Telegram 2FA и привязка аккаунта теперь работают внутри `sms-verification-service` (порт `8091`).
-  Контракт и переменные окружения — в [sms-verification-service/TELEGRAM.md](sms-verification-service/TELEGRAM.md).
+- Telegram 2FA/привязка и детали настройки: [sms-verification-service/TELEGRAM.md](sms-verification-service/TELEGRAM.md).
 
 </details>
 
@@ -113,155 +101,136 @@ docker compose up --build
 
 ```bash
 docker compose --profile tunnel up --build
-docker compose logs cloudflared     # найди https://<...>.trycloudflare.com
+docker compose logs cloudflared     # найти https://<...>.trycloudflare.com
 ```
 
-Вход через Google/GitHub работает только на `localhost:8080` или на именованном туннеле:
-redirect URI нужно регистрировать заранее.
+Для OAuth Google/GitHub нужен заранее зарегистрированный redirect URI (именованный туннель/домен).
 
 </details>
 
-### 🔧 Локальная разработка
+## 🔧 Локальная разработка
 
 ```bash
-# Полный стек с Vite: публикуем gateway на 8080 и останавливаем frontend-контейнер (порт 8080 занят)
+# Поднять инфраструктуру/сервисы, а фронт запускать локально через Vite
 docker compose stop frontend
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
-cd frontend && npm install && npm run dev     # Node 22 → http://localhost:5173 (proxy на :8080)
+cd frontend && npm install && npm run dev   # http://localhost:5173 (proxy на :8080)
 ```
 
-Vite-proxy остаётся на `http://localhost:8080`, поэтому страница работает как обычно;
-`core`, `auth-service` и `user-service` наружу не публикуются.
-
-### 🧪 Тесты
+Полезные команды:
 
 ```bash
-cd backend                 && gradle test            # юнит-тесты core; integrationTest — Testcontainers
-cd api-gateway             && gradle test            # маршруты, JWT-фильтры, ProblemDetail
-cd auth-service            && gradle test integrationTest  # RS256/JWKS, refresh, rate limit, OAuth
-cd user-service            && gradle test integrationTest  # internal API, профиль, KYC, админка
-cd sms-verification-service && gradle test integrationTest  # Testcontainers
-cd frontend                && npm test && npm run build
+# Frontend
+cd frontend && npm test && npm run build
+
+# Отдельные сервисы (нужен Docker для Testcontainers integrationTest)
+cd sms-verification-service && gradle test integrationTest
+cd pdf-service && gradle test integrationTest
+cd mortgage-service && gradle test
+cd loan-service && gradle test
+cd auth-service && gradle test
+cd user-service && gradle test
+cd api-gateway && gradle test
 ```
 
-E2E-смоук через gateway (нужен Docker): `bash scripts/e2e-smoke.sh`.
-
-Нагрузочное тестирование: [k6/README.md](k6/README.md) — смешанный сценарий, запуск через winget или Docker без установки k6.
-
-<details>
-<summary><b>🔐 OAuth: вход через Google и GitHub (необязательно)</b></summary>
-
-1. **Google:** [console.cloud.google.com](https://console.cloud.google.com) → APIs & Services → Credentials →
-   Create credentials → OAuth client ID → Web application.
-   Authorized redirect URI: `http://localhost:8080/login/oauth2/code/google`.
-2. **GitHub:** Settings → Developer settings → OAuth Apps → New OAuth App.
-   Homepage URL: `http://localhost:8080`, Authorization callback URL: `http://localhost:8080/login/oauth2/code/github`.
-3. В `.env`: `GOOGLE_CLIENT_ID/SECRET`, `GITHUB_CLIENT_ID/SECRET`, `SPRING_PROFILES_ACTIVE=oauth`.
-   Нужны ключи **обоих** провайдеров, иначе бэкенд не стартует.
-4. `docker compose up --build` и открыть именно `http://localhost:8080` (не `:5173`).
-
-Для другого адреса (туннель, домен) поменяй `APP_BASE_URL` и redirect URI в обеих консолях.
-
-**Как это работает:** кнопка ведёт на `/oauth2/authorization/{google|github}`, после входа бэкенд ставит
-refresh-cookie и возвращает на `/`, фронт сам получает access-токен. Если GitHub скрывает почту,
-бэкенд берёт основной подтверждённый адрес из `/user/emails`. Ошибки возвращают на `/login?oauthError=…`.
-
-</details>
+E2E smoke через gateway (поднятый compose): `bash scripts/e2e-smoke.sh`.
 
 ## 🏗 Архитектура
 
 ```mermaid
 flowchart LR
   U[Браузер] -->|:8080| N[nginx + React]
-  N -->|/api /oauth2 /login/oauth2| G[api-gateway :8080]
-  G -->|/api/auth /oauth2| A[auth-service :8081]
-  G -->|/api/me, /api/admin/users| US[user-service :8082]
-  G -->|остальные /api| C[core :8080]
+  N -->|/api /oauth2 /login/oauth2| G[api-gateway]
+
+  G --> A[auth-service]
+  G --> US[user-service]
+  G --> MS[mortgage-service]
+  G --> LS[loan-service]
+  G --> PS[pdf-service]
+  G --> NS[notification-service]
+
   A -->|internal REST| US
-  C -->|internal REST| US
-  US --> PGU[(PostgreSQL<br/>nosurprise_user)]
-  C --> PGC[(PostgreSQL<br/>nosurprise_core)]
-  C --> MG[(MongoDB)]
+  LS -->|internal REST| US
+  MS -->|HTTP + service JWT| PS
+  LS -->|HTTP + service JWT| PS
+  US -->|HTTP + service JWT| SMS[sms-verification-service]
+  LS -->|HTTP + service JWT| SMS
+
+  A --> PG[(PostgreSQL)]
+  US --> PG
+  LS --> PG
+  MS --> MDB[(MongoDB)]
+  PS --> MDB
   A --> RD[(Redis)]
   US --> RD
-  C --> RD
-  A -->|mail.requested, user.*| MQ{{RabbitMQ}}
-  US -->|user.*| MQ
-  C -->|события| MQ
-  MQ -->|consumers| C
-  C --> SMTP[SMTP / Mailpit]
-  US -->|HTTP + service JWT| SMS[sms-verification-service<br/>:8091]
-  C -->|HTTP + service JWT| SMS
-  SMS -->|by-phone| US
-  SMS -->|verification complete| C
-  SMS -->|Bot API| TG[Telegram]
-  SMS -->|vonage / twilio| GW[SMS-шлюз]
-  PROM[Prometheus] -.->|/actuator/prometheus| G
-  PROM -.->|/actuator/prometheus| A
-  PROM -.->|/actuator/prometheus| US
-  PROM -.->|/actuator/prometheus| C
-  GR[Grafana] --> PROM
+  MS --> RD
+
+  A --> MQ{{RabbitMQ}}
+  US --> MQ
+  LS --> MQ
+  MS --> MQ
+  PS --> MQ
+  NS --> MQ
+  SMS --> MQ
+  MQ --> CP[credit-policy]
+  CP --> CB[credit-bureau]
+
+  SMS --> TG[Telegram]
+  SMS --> SG[SMS provider]
+  NS --> MP[Mailpit/SMTP]
+
+  PR[Prometheus] -.-> G
+  PR -.-> A
+  PR -.-> US
+  GF[Grafana] --> PR
 ```
 
-**Один хост.** Фронт и все API доступны по одному адресу, сервисы наружу порты не публикуют — весь
-трафик идёт через nginx и gateway. Поэтому нет CORS, а refresh-токен лежит в httpOnly-cookie.
-**Gateway — единственная edge-точка:** маршрутизация `/api`, проверка access-токена по JWKS,
-`X-User-Id`/`X-User-Roles`, единый ProblemDetail. Бизнес-логики в нём нет.
-**Auth и User — отдельные релизы.** Auth владеет входом, OAuth2, refresh и RS256-ключами;
-User — учётными записями, профилем, телефоном, KYC и админкой пользователей. Пароли хэширует только User.
-**Core** (бывший `backend`) обслуживает займы, ипотечные сценарии/расчёт, PDF и уведомления;
-`users`/`customer_profile`/`kyc_documents` из него удалены (миграция V21), данные берутся через internal API User.
-**SMS-сервис** получает коды телефона/подписи, ходит в User за телефоном и в core для завершения подписи.
-
-> 📚 Подробно (модули, схемы данных, ключи Redis, топология RabbitMQ, API-контракт):
-> **[INSTRUCTION.md](INSTRUCTION.md)** · журнал прогресса и решений — **[HANDOFF.md](HANDOFF.md)**
+**Ключевые идеи:**
+- Один внешний вход: nginx + API Gateway.
+- Auth/User разделены: auth выпускает RS256/JWKS токены, user хранит профиль/роли/телефон/KYC.
+- Домены вынесены в отдельные сервисы: ипотека, микрозаймы, PDF, уведомления, SMS, кредитная политика/бюро.
+- Внутренние вызовы защищены service token/JWT; внутренние маршруты не публикуются наружу.
+- События и асинхронные операции идут через RabbitMQ; документы/PDF — через MongoDB/GridFS.
 
 ## 🧱 Стек
 
 | Слой | Технологии |
 |---|---|
-| Бэкенд | Java 25 (виртуальные потоки), Spring Boot 4.0.9, Spring Security (RS256/JWKS + OAuth2 client), Spring Cloud Gateway 5.0.5, OpenPDF |
-| Данные | PostgreSQL + Flyway (БД на сервис), MongoDB + GridFS, Redis |
-| Очереди | RabbitMQ (mail.requested, user.*, loan.*, scenario.*, verification.*) |
-| Сервисы | `api-gateway`, `auth-service`, `user-service`, `core`, `sms-verification-service` |
-| Фронтенд | React 19, Vite, TypeScript, Tailwind CSS 4, React Router 7, Recharts |
-| Мониторинг | Prometheus (basic auth на actuator), Grafana с провижинингом датасорса и дашборда |
-| Инфраструктура | Docker Compose, nginx как единая точка входа, Cloudflare Tunnel (опционально) |
-| CI | GitHub Actions: core, api-gateway, auth, user, sms, frontend, Testcontainers, e2e-smoke, Docker build, branch policy |
+| Backend | Java 25, Spring Boot 4.0.9, Spring Security, Spring Cloud Gateway, Spring Data/JPA, Flyway, OpenPDF |
+| Data/Infra | PostgreSQL, MongoDB + GridFS, Redis, RabbitMQ, Mailpit |
+| Frontend | React 19, Vite, TypeScript, Tailwind CSS 4, React Router 7, Recharts |
+| Observability | Prometheus, Grafana, Spring Actuator |
+| DevOps | Docker Compose, nginx, GitHub Actions, Testcontainers, Cloudflare Tunnel (optional) |
 
-## 📁 Структура
+## 📁 Структура (основное)
 
 ```
-api-gateway/      Spring Cloud Gateway: маршруты, JWT/JWKS, X-User-Id, ProblemDetail
-auth-service/     регистрация, вход, magic link, refresh, OAuth2, RS256/JWKS; Redis без SQL-БД
-user-service/     users/user_roles, профиль, телефон, KYC, админка пользователей, /api/me; nosurprise_user
-backend/          Spring Boot, core: loan, mortgage (calc/scenario/offer/pdf), notification; nosurprise_core
-  calculator/       чистое расчётное ядро (без Spring и БД)
-  calc/             расчёт + кэш + rate limit
-  offer/            банковские предложения + кэш
-  scenario/         сохранённые сценарии, сравнение, пересчёт
-  notification/     уведомления + consumer-ы очередей
-  pdf/              генерация PDF-графика
-  loan/             заявки, договоры, подпись, журнал событий
-  userclient/       WebClient к internal API User (профиль, KYC, статус, email)
-  smsclient/        HTTP-клиент sms-verification-service + service JWT
-sms-verification-service/  SMS/OTP: создание, отправка, проверка кода; Telegram 2FA
-frontend/         React + Vite + Tailwind, отдаётся через nginx
-monitoring/       Prometheus-шаблон и Grafana provisioning (датасорс + дашборд)
-scripts/          e2e-smoke.sh — смоук через gateway на поднятом compose
-postman/          коллекция и окружение для newman
-INSTRUCTION.md    архитектура и правила для разработчиков и агентов
-HANDOFF.md        журнал прогресса и принятых решений
-.github/          CI, CODEOWNERS, шаблон PR
+api-gateway/              edge-маршрутизация, JWT/JWKS, security headers
+auth-service/             регистрация/логин/OAuth2/refresh/RS256
+user-service/             пользователи, профиль, телефон, KYC, админка пользователей
+mortgage-service/         ипотечные расчёты/сценарии/предложения
+loan-service/             микрозаймы: типы, заявки, статусы, договоры, подпись
+pdf-service/              генерация/хранение PDF (MongoDB GridFS) + события
+notification-service/     уведомления и потребители событий
+sms-verification-service/ SMS/OTP/Telegram verification
+credit-policy/            скоринг/решение по заявкам
+credit-bureau/            кредитное бюро (интеграция/заглушка контура)
+frontend/                 React SPA (nginx в compose)
+monitoring/               Prometheus/Grafana provisioning
+scripts/                  e2e-smoke и вспомогательные скрипты
+postman/                  коллекции/окружения
 ```
+
+## 🧪 CI
+
+GitHub Actions проверяет сервисы и фронтенд (build/tests), а также интеграционные/Testcontainers сценарии в CI. Перед merge важно прогонять затронутые сервисы точечно.
 
 ## 🤝 Разработка
 
-- Ветка `dev` — основная рабочая, фичи идут через `feature/*` → `dev`.
-- PR в `main` принимаются **только из `dev`** (проверяет CI job `branch-policy`).
-- На каждый PR гоняются: backend и sms-verification-service (юнит-тесты), frontend (vitest + сборка),
-  сборка Docker-образов. Testcontainers-тесты backend и sms-verification-service
-  запускаются на push в `main`/`dev` и вручную (`workflow_dispatch`).
+- Рабочая ветка: `dev`; фичи — через `feature/*`.
+- PR в `main` — только из `dev` (branch policy).
+- Секреты не коммитить (`.env`).
+- На Windows не создавать массовые CRLF-диффы — коммитить только осмысленные изменения.
 
 ---
 
