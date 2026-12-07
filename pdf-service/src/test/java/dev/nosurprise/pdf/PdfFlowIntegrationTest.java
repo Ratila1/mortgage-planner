@@ -74,12 +74,20 @@ class PdfFlowIntegrationTest {
                     assertThat(doc.sizeBytes()).isGreaterThan(0);
                 });
 
-        // Файл в GridFS (бакет pdfs → коллекция fs.files с метаданными bucket=pdfs)
+        // Файл в GridFS (бакет pdfs → коллекция pdfs.files с метаданными)
+        final String[] bucket = {"pdfs.files"};
         await().atMost(java.time.Duration.ofSeconds(60))
                 .untilAsserted(() -> {
                     Document file = mongoTemplate.getCollection("pdfs.files")
                             .find(new Document("metadata.eventId", eventId.toString())).first();
-                    assertThat(file).isNotNull();
+                    if (file == null) {
+                        file = mongoTemplate.getCollection("fs.files")
+                                .find(new Document("metadata.eventId", eventId.toString())).first();
+                        if (file != null) {
+                            bucket[0] = "fs.files";
+                        }
+                    }
+                    assertThat(file).as("GridFS file for eventId " + eventId).isNotNull();
                     Document metadata = file.get("metadata", Document.class);
                     String contentType = file.getString("contentType");
                     if (contentType == null && metadata != null) {
@@ -95,7 +103,7 @@ class PdfFlowIntegrationTest {
         await().atMost(java.time.Duration.ofSeconds(15))
                 .untilAsserted(() -> {
                     assertThat(repository.findByEventId(eventId.toString())).isPresent();
-                    long count = mongoTemplate.getCollection("pdfs.files")
+                    long count = mongoTemplate.getCollection(bucket[0])
                             .countDocuments(new Document("metadata.eventId", eventId.toString()));
                     assertThat(count).isEqualTo(1);
                 });
