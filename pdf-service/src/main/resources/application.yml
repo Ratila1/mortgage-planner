@@ -1,0 +1,70 @@
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${AUTH_JWKS_URI:}
+  application:
+    name: pdf-service
+  threads:
+    virtual:
+      enabled: true
+  data:
+    web:
+      pageable:
+        max-page-size: 100
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/nosurprise_pdf}
+  mongodb:
+    gridfs:
+      bucket: pdfs
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    publisher-confirm-type: simple
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-retries: 2
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 4s
+
+server:
+  port: ${SERVER_PORT:8094}
+  servlet:
+    context-path: /pdf
+  forward-headers-strategy: framework
+
+app:
+  pdf:
+    gridfs-bucket: pdfs
+    service-token: ${PDF_SERVICE_TOKEN:}
+    # JWKS для валидации пользовательских JWT (RS256). Задаётся auth-сервисом.
+    jwk-set-uri: ${AUTH_JWKS_URI:}
+    issuer: ${AUTH_ISSUER:}
+    audience: ${AUTH_AUDIENCE:mortgage-planner}
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    persist-authorization: true
+    tags-sorter: alpha
+  default-produces-media-type: application/json
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus

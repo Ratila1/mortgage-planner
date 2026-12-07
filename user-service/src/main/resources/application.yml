@@ -1,0 +1,84 @@
+spring:
+  application:
+    name: user-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${POSTGRES_URL:jdbc:postgresql://localhost:5432/nosurprise_user}
+    username: ${POSTGRES_USER:nosurprise}
+    password: ${POSTGRES_PASSWORD:}
+  flyway:
+    ignore-migration-patterns: "*:future,repeatable:missing"
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWKS_URI:http://auth-service:8081/api/auth/.well-known/jwks.json}
+
+server:
+  port: ${SERVER_PORT:8082}
+  forward-headers-strategy: framework
+  tomcat:
+    max-swallow-size: 8MB
+
+app:
+  jwt:
+    issuer: ${JWT_ISSUER:nosurprise-auth}
+    audience: ${JWT_AUDIENCE:nosurprise-api}
+  admin:
+    email: ${APP_ADMIN_EMAIL:}
+    password: ${APP_ADMIN_PASSWORD:}
+  kyc:
+    max-file-size: 5MB
+    retention: 7d
+  outbox:
+    poll-interval: 1s
+    batch-size: 100
+    max-attempts: 10
+    retention: 7d
+  metrics:
+    user: ${METRICS_USER:}
+    password: ${METRICS_PASSWORD:}
+  service:
+    # No placeholder: an unset token makes /internal/** fail closed.
+    token: ${SERVICE_TOKEN:}
+  sms-client:
+    base-url: ${SMS_CLIENT_BASE_URL:http://localhost:8091}
+    service-jwt-secret: ${SMS_CLIENT_SERVICE_JWT_SECRET:${JWT_SECRET:}}
+    connect-timeout: 5s
+    read-timeout: 10s
+    circuit-breaker:
+      enabled: true
+      failure-rate-threshold: 50
+      sliding-window-size: 100
+      wait-duration-in-open-state: 30s
+      permitted-number-of-calls-in-half-open-state: 3
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus

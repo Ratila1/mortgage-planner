@@ -1,0 +1,31 @@
+package dev.nosurprise.common.problem;
+
+/**
+ * Stable error codes of the HTTP API: returned in the {@code code} field of the ProblemDetail.
+ */
+public enum ErrorCode {
+    VALIDATION_FAILED,
+    INVALID_REQUEST_BODY,
+    INVALID_CREDENTIALS,
+    UNAUTHORIZED,
+    FORBIDDEN,
+    RATE_LIMITED,
+    RATE_LIMIT_UNAVAILABLE,
+    USER_NOT_FOUND,
+    USER_BLOCKED,
+    SELF_BLOCK_FORBIDDEN,
+    PROFILE_INCOMPLETE,
+    PROFILE_NOT_FOUND,
+    PHONE_NOT_VERIFIED,
+    AMBIGUOUS_PHONE,
+    KYC_REQUIRED,
+    KYC_NOT_FOUND,
+    FILE_TOO_LARGE,
+    UNSUPPORTED_FILE_TYPE,
+    OTP_INVALID,
+    SMS_DELIVERY_FAILED,
+    DEPENDENCY_UNAVAILABLE,
+    METHOD_NOT_ALLOWED,
+    NOT_FOUND,
+    INTERNAL_ERROR
+}

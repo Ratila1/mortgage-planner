@@ -4,7 +4,7 @@ import type {
   ScenarioSummary, StressRow,
   MicroloanType, MicroloanTypeInput, MicroloanApplication, AdminMicroloanApplication,
   AdminMicroloanApplicationCard, AdminLoanDocument, AdminCreditHistory, AdminCreditHistoryLoan,
-  MicroloanApplicationStatus, MicroloanCalculationResult, AdminUser, Id, Money,
+  MicroloanApplicationStatus, MicroloanCalculationResult, MicroloanScoring, ScoringDetail, AdminUser, Id, Money,
   CustomerProfile, CustomerProfileInput, PassportStatus, LoginProvider, Role,
 } from './types';
 
@@ -54,30 +54,38 @@ async function refreshAccess(): Promise<boolean> {
   return refreshing;
 }
 
-async function send(method: string, path: string, body?: unknown, retry = true, auth = true): Promise<Response> {
+async function send(
+  method: string,
+  path: string,
+  body?: unknown,
+  retry = true,
+  auth = true,
+  signal?: AbortSignal,
+): Promise<Response> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   // Публичные /api/auth/*-запросы не отправляем с Bearer: протухший токен дал бы 401
   // от ресурсного сервера ещё до permitAll (например, /api/auth/oauth/providers).
-  if (accessToken && auth && !path.startsWith('/api/auth/')) headers.Authorization = `Bearer ${accessToken}`;
+  if (accessToken && auth && path.startsWith('/') && !path.startsWith('/api/auth/')) headers.Authorization = `Bearer ${accessToken}`;
 
   const res = await fetch(path, {
     method,
     headers,
     credentials: 'include',
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   });
 
   // Access истёк (TTL 15 мин): один раз обновляем по refresh-cookie и повторяем запрос.
   if (res.status === 401 && retry && accessToken && !path.startsWith('/api/auth/')) {
-    if (await refreshAccess()) return send(method, path, body, false);
+    if (await refreshAccess()) return send(method, path, body, false, auth, signal);
   }
   if (!res.ok) throw await parseProblem(res);
   return res;
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await send(method, path, body);
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const res = await send(method, path, body, true, true, signal);
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;
@@ -178,6 +186,7 @@ function mapLoanType(raw: Raw): MicroloanType {
     maxTermDays: Number(raw.maxTermDays),
     dailyRatePct: str(raw.dailyRate),
     modifier: str(raw.modifier),
+    purposeScore: raw.purposeScore == null ? undefined : String(raw.purposeScore),
     active: Boolean(raw.active),
     version: Number(raw.version ?? 0),
   };
@@ -193,6 +202,8 @@ function loanTypeBody(input: MicroloanTypeInput, version?: number) {
     maxTermDays: input.maxTermDays,
     dailyRate: input.dailyRatePct,
     modifier: input.modifier,
+    // не передан — бэк при создании ставит 0.50, при изменении оставляет как было
+    purposeScore: input.purposeScore || undefined,
     active: input.active,
     version,
   };
@@ -211,10 +222,26 @@ function mapApplication(raw: Raw): MicroloanApplication {
     monthlyIncome: str(raw.monthlyIncome),
     debtLoadPercent: str(raw.debtLoadPercent),
     status: raw.status as MicroloanApplicationStatus,
+    signedAtSubmit: Boolean(raw.signedAtSubmit),
     rejectionReason: raw.rejectionReason ? String(raw.rejectionReason) : null,
     offerExpiresAt: raw.offerExpiresAt ? String(raw.offerExpiresAt) : null,
     createdAt: String(raw.createdAt),
+    dueDate: raw.dueDate ? String(raw.dueDate) : null,
+    overdueDays: raw.overdueDays == null ? null : Number(raw.overdueDays),
     documents: Array.isArray(raw.documents) ? (raw.documents as Raw[]).map(mapLoanDocument) : [],
+  };
+}
+
+function mapScoring(raw: unknown): MicroloanScoring | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const s = raw as Raw;
+  return {
+    status: s.status as MicroloanScoring['status'],
+    score: s.score == null ? null : String(s.score),
+    points: s.points == null ? null : Number(s.points),
+    ratingClass: s.ratingClass ? String(s.ratingClass) : null,
+    pdPercent: s.pdPercent == null ? null : String(s.pdPercent),
+    decision: (s.decision as MicroloanScoring['decision']) ?? null,
   };
 }
 
@@ -229,7 +256,10 @@ function mapAdminApplication(raw: Raw): AdminMicroloanApplication {
     debtLoadPercent: str(raw.debtLoadPercent),
     debtLoadWarning: Boolean(raw.debtLoadWarning),
     status: raw.status as MicroloanApplicationStatus,
+    signedAtSubmit: Boolean(raw.signedAtSubmit),
     createdAt: String(raw.createdAt),
+    scoring: mapScoring(raw.scoring),
+    overdueDays: raw.overdueDays == null ? null : Number(raw.overdueDays),
   };
 }
 
@@ -288,6 +318,7 @@ function mapAdminApplicationCard(raw: Raw): AdminMicroloanApplicationCard {
     id: String(raw.id),
     userId: String(raw.userId),
     status: raw.status as MicroloanApplicationStatus,
+    signedAtSubmit: Boolean(raw.signedAtSubmit),
     version: Number(raw.version ?? 0),
     createdAt: String(raw.createdAt),
     loanTypeId: String(raw.loanTypeId),
@@ -310,6 +341,10 @@ function mapAdminApplicationCard(raw: Raw): AdminMicroloanApplicationCard {
     decisionComment: raw.decisionComment ? String(raw.decisionComment) : null,
     offerExpiresAt: raw.offerExpiresAt ? String(raw.offerExpiresAt) : null,
     closedAt: raw.closedAt ? String(raw.closedAt) : null,
+    dueDate: raw.dueDate ? String(raw.dueDate) : null,
+    paidAt: raw.paidAt ? String(raw.paidAt) : null,
+    overdueDays: raw.overdueDays == null ? null : Number(raw.overdueDays),
+    scoring: mapScoring(raw.scoring),
     passportUrl: String(raw.passportUrl ?? ''),
     documents: Array.isArray(raw.documents) ? (raw.documents as Raw[]).map(mapLoanDocument) : [],
     creditHistory: mapCreditHistory((raw.creditHistory ?? {}) as Raw),
@@ -323,6 +358,10 @@ function mapProfile(raw: Raw): CustomerProfile {
     middleName: str(raw.middleName, ''),
     phone: str(raw.phone, ''),
     monthlyIncome: str(raw.monthlyIncome),
+    birthDate: str(raw.birthDate, ''),
+    sex: raw.sex === 'MALE' || raw.sex === 'FEMALE' ? raw.sex : '',
+    country: str(raw.country, ''),
+    city: str(raw.city, ''),
     phoneVerified: Boolean(raw.phoneVerified),
   };
 }
@@ -335,6 +374,10 @@ function profileBody(p: CustomerProfileInput) {
     middleName: p.middleName.trim() || null,
     phone: p.phone.trim(),
     monthlyIncome: p.monthlyIncome,
+    birthDate: p.birthDate || null,
+    sex: p.sex || null,
+    country: p.country.trim().toUpperCase() || null,
+    city: p.city.trim() || null,
   };
 }
 
@@ -347,12 +390,12 @@ function mapPassport(raw: Raw | undefined): PassportStatus | null {
  * берём свежую карточку прямо перед действием.
  */
 async function adminDecision(id: Id, action: 'approve' | 'reject' | 'repaid', extra: Raw = {}) {
-  const card = await request<Raw>('GET', `/api/admin/loan-applications/${id}`);
-  await request<Raw>('POST', `/api/admin/loan-applications/${id}/${action}`, { ...extra, version: card.version });
+  const card = await request<Raw>('GET', `/api/admin/loan-applications/${encodeURIComponent(id)}`);
+  await request<Raw>('POST', `/api/admin/loan-applications/${encodeURIComponent(id)}/${encodeURIComponent(action)}`, { ...extra, version: card.version });
 }
 
 export const httpApi: Api = {
-  calculate: (params) => request<CalcResult>('POST', '/api/calc', calcBody(params)),
+  calculate: (params, signal) => request<CalcResult>('POST', '/api/calc', calcBody(params), signal),
   getCalculation: (calcId) => request<CalcResult>('GET', `/api/calc/${encodeURIComponent(calcId)}`),
   stress: (params, deltas) => request<StressRow[]>('POST', '/api/calc/stress', { ...calcBody(params), deltas }),
 
@@ -372,7 +415,7 @@ export const httpApi: Api = {
     }
   },
   me: () => request<Me>('GET', '/api/me'),
-  oauthUrl: (provider) => `/oauth2/authorization/${provider}`,
+  oauthUrl: (provider) => `/oauth2/authorization/${encodeURIComponent(provider)}`,
   // Ошибка запроса не должна ломать страницу входа — просто не показываем кнопки.
   oauthProviders: () =>
     request<string[]>('GET', '/api/auth/oauth/providers')
@@ -382,20 +425,20 @@ export const httpApi: Api = {
   listScenarios: async () => (await request<Raw[]>('GET', '/api/scenarios')).map(normalizeScenario),
   createScenario: async (name, params, offerId) =>
     normalizeScenario(await request<Raw>('POST', '/api/scenarios', { name, params: calcBody(params), offerId: offerId ?? null })),
-  deleteScenario: (id) => request<void>('DELETE', `/api/scenarios/${id}`),
+  deleteScenario: (id) => request<void>('DELETE', `/api/scenarios/${encodeURIComponent(id)}`),
   compareScenarios: async (ids) =>
     (await request<Raw[]>('GET', `/api/scenarios/compare?ids=${ids.map(encodeURIComponent).join(',')}`)).map(normalizeScenario),
-  requestPdfExport: (id) => request<void>('POST', `/api/scenarios/${id}/export/pdf`),
-  downloadPdf: async (id) => (await send('GET', `/api/scenarios/${id}/pdf`)).blob(),
+  requestPdfExport: (id) => request<void>('POST', `/api/scenarios/${encodeURIComponent(id)}/export/pdf`),
+  downloadPdf: async (id) => (await send('GET', `/api/scenarios/${encodeURIComponent(id)}/pdf`)).blob(),
 
   listNotifications: () => request<AppNotification[]>('GET', '/api/notifications'),
-  markNotificationRead: (id) => request<void>('POST', `/api/notifications/${id}/read`),
+  markNotificationRead: (id) => request<void>('POST', `/api/notifications/${encodeURIComponent(id)}/read`),
 
   listOffers: () => request<BankOffer[]>('GET', '/api/offers'),
   adminListOffers: () => request<BankOffer[]>('GET', '/api/admin/offers'),
   adminCreateOffer: (input) => request<BankOffer>('POST', '/api/admin/offers', offerBody(input)),
-  adminUpdateOffer: (id, input) => request<BankOffer>('PUT', `/api/admin/offers/${id}`, offerBody(input)),
-  adminDeleteOffer: (id) => request<void>('DELETE', `/api/admin/offers/${id}`),
+  adminUpdateOffer: (id, input) => request<BankOffer>('PUT', `/api/admin/offers/${encodeURIComponent(id)}`, offerBody(input)),
+  adminDeleteOffer: (id) => request<void>('DELETE', `/api/admin/offers/${encodeURIComponent(id)}`),
 
   // ---------- микрозаймы ----------
   listMicroloanTypes: async () => (await request<Raw[]>('GET', '/api/loan-types')).map(mapLoanType),
@@ -403,9 +446,9 @@ export const httpApi: Api = {
   adminCreateMicroloanType: async (input) =>
     mapLoanType(await request<Raw>('POST', '/api/admin/loan-types', loanTypeBody(input))),
   adminUpdateMicroloanType: async (id, input, version) =>
-    mapLoanType(await request<Raw>('PUT', `/api/admin/loan-types/${id}`, loanTypeBody(input, version))),
+    mapLoanType(await request<Raw>('PUT', `/api/admin/loan-types/${encodeURIComponent(id)}`, loanTypeBody(input, version))),
   adminDeactivateMicroloanType: async (id) =>
-    mapLoanType(await request<Raw>('POST', `/api/admin/loan-types/${id}/deactivate`)),
+    mapLoanType(await request<Raw>('POST', `/api/admin/loan-types/${encodeURIComponent(id)}/deactivate`)),
   async calculateMicroloan(typeId: Id, amount: Money, termDays: number) {
     const raw = await request<Raw>('POST', '/api/loans/quote', { loanTypeId: typeId, amount, termDays });
     return {
@@ -455,60 +498,87 @@ export const httpApi: Api = {
     const page = await request<Raw>('GET', '/api/loans/applications?page=0&size=100');
     return ((page.items as Raw[] | undefined) ?? []).map(mapApplication);
   },
-  cancelMicroloanApplication: (id) => request<void>('POST', `/api/loans/applications/${id}/cancel`),
+  cancelMicroloanApplication: (id) => request<void>('POST', `/api/loans/applications/${encodeURIComponent(id)}/cancel`),
   // Карточка своей заявки: условия, статус и документы (договор появляется после одобрения).
   getMicroloanApplication: async (id) =>
-    mapApplication(await request<Raw>('GET', `/api/loans/applications/${id}`)),
+    mapApplication(await request<Raw>('GET', `/api/loans/applications/${encodeURIComponent(id)}`)),
   // Договор отдаётся с Bearer — качаем fetch'ем, а не ссылкой.
-  downloadContract: async (downloadUrl) => (await send('GET', downloadUrl)).blob(),
+  downloadContract: async (downloadUrl) => {
+    if (typeof downloadUrl !== 'string' || !downloadUrl.startsWith('/api/')) {
+      throw new Error('invalid download url');
+    }
+    return (await send('GET', downloadUrl)).blob();
+  },
   // Подпись договора (§3.10): 202 — код отправлен SMS; cooldown 60 c на все SMS пользователя.
-  requestSignatureCode: (id) => request<void>('POST', `/api/loans/applications/${id}/signature`),
+  requestSignatureCode: (id) => request<void>('POST', `/api/loans/applications/${encodeURIComponent(id)}/signature`),
   confirmSignature: async (id, code) =>
-    mapApplication(await request<Raw>('POST', `/api/loans/applications/${id}/signature/confirm`, { code })),
+    mapApplication(await request<Raw>('POST', `/api/loans/applications/${encodeURIComponent(id)}/signature/confirm`, { code })),
   // Подтверждение телефона (условие подписи): 202 — код отправлен; 204 — подтверждено.
   requestPhoneVerification: () => request<void>('POST', '/api/me/phone/verification'),
   confirmPhoneVerification: (code) =>
     request<void>('POST', '/api/me/phone/verification/confirm', { code }),
 
-  async adminListMicroloanApplications(status?: MicroloanApplicationStatus | 'ALL' | null, query?: string) {
+  async adminListMicroloanApplications(status?: MicroloanApplicationStatus | 'ALL' | null, query?: string, pageParam = 0, sizeParam = 20) {
     const params = new URLSearchParams();
     if (status && status !== 'ALL') params.set('status', status);
     if (query && query.trim()) params.set('query', query.trim());
-    params.set('page', '0');
-    params.set('size', '100');
+    params.set('page', String(pageParam));
+    params.set('size', String(sizeParam));
     const page = await request<Raw>('GET', `/api/admin/loan-applications?${params.toString()}`);
-    return ((page.items as Raw[] | undefined) ?? []).map(mapAdminApplication);
+    return {
+      items: ((page.items as Raw[] | undefined) ?? []).map(mapAdminApplication),
+      total: Number(page.total ?? 0),
+      page: Number(page.page ?? pageParam),
+      size: Number(page.size ?? sizeParam),
+    };
   },
   adminGetMicroloanApplication: async (id) =>
-    mapAdminApplicationCard(await request<Raw>('GET', `/api/admin/loan-applications/${id}`)),
+    mapAdminApplicationCard(await request<Raw>('GET', `/api/admin/loan-applications/${encodeURIComponent(id)}`)),
   // Фото паспорта: no-store на бэке, поэтому тоже не кэшируем и не сохраняем на диск.
-  adminViewPassport: async (id) => (await send('GET', `/api/admin/loan-applications/${id}/passport`)).blob(),
+  adminViewPassport: async (id) => (await send('GET', `/api/admin/loan-applications/${encodeURIComponent(id)}/passport`)).blob(),
   adminApproveMicroloanApplication: (id) => adminDecision(id, 'approve'),
   adminRejectMicroloanApplication: (id, reason) => adminDecision(id, 'reject', { reason }),
   adminMarkMicroloanRepaid: (id) => adminDecision(id, 'repaid'),
-
-  async adminListUsers(query?: string) {
-    const params = new URLSearchParams();
-    if (query && query.trim()) params.set('query', query.trim());
-    params.set('page', '0');
-    params.set('size', '100');
-    const page = await request<Raw>('GET', `/api/admin/users?${params.toString()}`);
-    return ((page.items as Raw[] | undefined) ?? []).map(
-      (u): AdminUser => ({
-        id: String(u.id),
-        email: String(u.email),
-        fullName: [u.lastName, u.firstName, u.middleName].filter(Boolean).join(' ') || null,
-        salary: u.monthlyIncome ? String(u.monthlyIncome) : null,
-        provider: String(u.provider) as LoginProvider,
-        createdAt: String(u.createdAt),
-        phone: u.phone ? String(u.phone) : null,
-        roles: (Array.isArray(u.roles) ? u.roles : []) as Role[],
-        emailVerified: Boolean(u.emailVerified),
-        blocked: Boolean(u.blocked),
-      }),
-    );
+  async adminRequestScoring(id) {
+    await request<Raw>('POST', `/api/admin/loan-applications/${encodeURIComponent(id)}/scoring`);
+  },
+  // credit-policy за тем же nginx и принимает тот же access-токен (CREDIT_POLICY.md §7).
+  async adminGetScoringDetail(applicationId) {
+    try {
+      return await request<ScoringDetail>('GET', `/credit-policy/api/admin/scorings/${encodeURIComponent(applicationId)}`);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) return null;
+      throw err;
+    }
   },
 
-  adminBlockUser: (id) => request<void>('POST', `/api/admin/users/${id}/block`),
-  adminUnblockUser: (id) => request<void>('POST', `/api/admin/users/${id}/unblock`),
+  async adminListUsers(query?: string, pageParam = 0, sizeParam = 20) {
+    const params = new URLSearchParams();
+    if (query && query.trim()) params.set('query', query.trim());
+    params.set('page', String(pageParam));
+    params.set('size', String(sizeParam));
+    const page = await request<Raw>('GET', `/api/admin/users?${params.toString()}`);
+    return {
+      items: ((page.items as Raw[] | undefined) ?? []).map(
+        (u): AdminUser => ({
+          id: String(u.id),
+          email: String(u.email),
+          fullName: [u.lastName, u.firstName, u.middleName].filter(Boolean).join(' ') || null,
+          salary: u.monthlyIncome ? String(u.monthlyIncome) : null,
+          provider: String(u.provider) as LoginProvider,
+          createdAt: String(u.createdAt),
+          phone: u.phone ? String(u.phone) : null,
+          roles: (Array.isArray(u.roles) ? u.roles : []) as Role[],
+          emailVerified: Boolean(u.emailVerified),
+          blocked: Boolean(u.blocked),
+        }),
+      ),
+      total: Number(page.total ?? 0),
+      page: Number(page.page ?? pageParam),
+      size: Number(page.size ?? sizeParam),
+    };
+  },
+
+  adminBlockUser: (id) => request<void>('POST', `/api/admin/users/${encodeURIComponent(id)}/block`),
+  adminUnblockUser: (id) => request<void>('POST', `/api/admin/users/${encodeURIComponent(id)}/unblock`),
 };

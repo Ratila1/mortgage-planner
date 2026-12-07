@@ -1,6 +1,6 @@
 package dev.nosurprise.loan.application;
 
-import dev.nosurprise.customer.ProfileView;
+import dev.nosurprise.common.profile.ProfileView;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 

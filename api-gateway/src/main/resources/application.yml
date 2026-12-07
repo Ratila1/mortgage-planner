@@ -1,0 +1,86 @@
+spring:
+  application:
+    name: api-gateway
+  threads:
+    virtual:
+      enabled: true
+  cloud:
+    gateway:
+      server:
+        webflux:
+          trusted-proxies: '${TRUSTED_PROXIES:172\.\d+\.\d+\.\d+}'
+          routes:
+            - id: auth
+              uri: ${AUTH_URI:http://auth-service:8081}
+              predicates:
+                - Path=/api/auth/**,/oauth2/**,/login/oauth2/**
+            - id: user-me
+              uri: ${USER_URI:http://user-service:8082}
+              predicates:
+                - Path=/api/me,/api/me/**
+            - id: user-admin
+              uri: ${USER_URI:http://user-service:8082}
+              predicates:
+                - Path=/api/admin/users,/api/admin/users/**
+            - id: loan
+              uri: ${LOAN_URI:http://loan-service:8096}
+              predicates:
+                - Path=/api/loans/**,/api/loan-types,/api/admin/loan-applications/**,/api/admin/loan-types/**,/api/admin/credit-history/**,/api/admin/loan-state-metrics/**
+              filters:
+                - RewritePath=/api/(?<seg>.*), /loan-service/api/${seg}
+            - id: mortgage-calc
+              uri: ${MORTGAGE_URI:http://mortgage-service:8095}
+              predicates:
+                - Path=/api/calc/**
+              filters:
+                - RewritePath=/api/(?<seg>.*), /mortgage/api/${seg}
+            - id: mortgage-offers
+              uri: ${MORTGAGE_URI:http://mortgage-service:8095}
+              predicates:
+                - Path=/api/offers,/api/admin/offers,/api/admin/offers/**
+              filters:
+                - RewritePath=/api/(?<seg>.*), /mortgage/api/${seg}
+            - id: mortgage-scenarios
+              uri: ${MORTGAGE_URI:http://mortgage-service:8095}
+              predicates:
+                - Path=/api/scenarios/**
+              filters:
+                - RewritePath=/api/(?<seg>.*), /mortgage/api/${seg}
+            - id: notification
+              uri: ${NOTIFICATION_URI:http://notification-service:8093}
+              predicates:
+                - Path=/api/notifications/**
+              filters:
+                - RewritePath=/api/(?<seg>.*), /notification/api/${seg}
+          httpclient:
+            connect-timeout: 1000
+            response-timeout: 30s
+          default-filters:
+            - name: Retry
+              args:
+                retries: 1
+                methods: GET
+                exceptions: java.io.IOException
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWKS_URI:http://auth-service:8081/api/auth/.well-known/jwks.json}
+
+server:
+  port: ${SERVER_PORT:8080}
+  forward-headers-strategy: framework
+
+app:
+  jwt:
+    issuer: ${JWT_ISSUER:nosurprise-auth}
+    audience: ${JWT_AUDIENCE:nosurprise-api}
+  metrics:
+    user: ${METRICS_USER:}
+    password: ${METRICS_PASSWORD:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus

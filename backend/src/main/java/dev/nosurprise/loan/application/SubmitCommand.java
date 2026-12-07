@@ -1,6 +1,6 @@
 package dev.nosurprise.loan.application;
 
-import dev.nosurprise.customer.ProfileData;
+import dev.nosurprise.common.profile.ProfileData;
 
 import java.math.BigDecimal;
 import java.util.UUID;

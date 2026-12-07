@@ -2,13 +2,46 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
-# Шаблон: docker-compose при старте подставляет METRICS_USER / METRICS_PASSWORD из .env
-# (sed-замена в entrypoint), т.к. Prometheus не умеет env-подстановку в конфиге.
+# Template: docker-compose substitutes METRICS_USER / METRICS_PASSWORD from .env at startup
+# (sed in the prometheus service command), because Prometheus does not expand env vars itself.
+# Only this template is committed; the generated prometheus.yml contains the password and is gitignored.
 scrape_configs:
-  - job_name: nosurprise-backend
+  - job_name: nosurprise-gateway
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets: ['backend:8080']
+      - targets: ['api-gateway:8080']
+    basic_auth:
+      username: METRICS_USER
+      password: METRICS_PASSWORD
+
+  - job_name: nosurprise-auth
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['auth-service:8081']
+    basic_auth:
+      username: METRICS_USER
+      password: METRICS_PASSWORD
+
+  - job_name: nosurprise-user
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['user-service:8082']
+    basic_auth:
+      username: METRICS_USER
+      password: METRICS_PASSWORD
+
+  - job_name: nosurprise-core
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['core:8080']
+    basic_auth:
+      username: METRICS_USER
+      password: METRICS_PASSWORD
+
+  - job_name: nosurprise-sms-verification
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['sms-verification-service:8091']
     basic_auth:
       username: METRICS_USER
       password: METRICS_PASSWORD
