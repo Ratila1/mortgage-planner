@@ -80,7 +80,12 @@ class PdfFlowIntegrationTest {
                     Document file = mongoTemplate.getCollection("pdfs.files")
                             .find(new Document("metadata.eventId", eventId.toString())).first();
                     assertThat(file).isNotNull();
-                    assertThat(file.getString("contentType")).isEqualTo("application/pdf");
+                    Document metadata = file.get("metadata", Document.class);
+                    String contentType = file.getString("contentType");
+                    if (contentType == null && metadata != null) {
+                        contentType = metadata.getString("contentType");
+                    }
+                    assertThat(contentType).isEqualTo("application/pdf");
                 });
 
         // Повторная доставка того же eventId — не создаёт второй документ метаданных

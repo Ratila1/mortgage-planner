@@ -96,7 +96,13 @@ public class PdfDocumentService {
         try {
             return repository.save(document);
         } catch (DuplicateKeyException ex) {
-            // Уникальный индекс eventId сработал на параллельной вставке.
+            // A parallel delivery created the metadata row first: keep the original and drop
+            // the orphan GridFS file we just stored so the idempotency check stays clean.
+            try {
+                gridFsTemplate.delete(Query.query(Criteria.where("_id").is(fileId)));
+            } catch (RuntimeException deleteEx) {
+                // Best effort: orphan cleanup failure must not hide the idempotent result.
+            }
             return repository.findByEventId(eventId)
                     .orElseThrow(() -> new IllegalStateException("eventId exists but document not found: " + eventId));
         }

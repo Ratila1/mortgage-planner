@@ -122,3 +122,6 @@ app:
   main-backend:
     base-url: ${MAIN_BACKEND_URL:http://user-service:8082}
     timeout: ${MAIN_BACKEND_TIMEOUT:PT3S}
+  user-service:
+    base-url: ${USER_SERVICE_URL:${MAIN_BACKEND_URL:http://user-service:8082}}
+    timeout: ${USER_SERVICE_TIMEOUT:PT3S}

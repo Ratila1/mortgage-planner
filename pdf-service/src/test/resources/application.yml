@@ -4,6 +4,12 @@ spring:
       resourceserver:
         jwt:
           jwk-set-uri: http://localhost:1/jwks
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/nosurprise_pdf}
+  mongodb:
+    gridfs:
+      bucket: pdfs
 
 app:
   pdf:
